@@ -11,48 +11,76 @@ name: Deploy to WordPress.org
 #   SVN_PASSWORD — your WordPress.org password
 
 on:
-  release:
-    types: [published]
+    release:
+        types: [published]
 
 permissions:
-  contents: write
+    contents: write
 
 jobs:
-  deploy:
-    name: Build, Deploy, and Release
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+    deploy:
+        name: Build, Deploy, and Release
+        runs-on: ubuntu-latest
+        steps:
+            - name: Checkout
+              uses: actions/checkout@v4
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+            - name: Setup pnpm
+              uses: pnpm/action-setup@v4
 
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
+            - name: Setup Node
+              uses: actions/setup-node@v4
+              with:
+                  node-version: 22
+                  cache: pnpm
 
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+            - name: Setup PHP
+              uses: shivammathur/setup-php@v2
+              with:
+                  php-version: '8.3'
 
-      - name: Build
-        run: pnpm build
+            - name: Install dependencies
+              run: pnpm install --frozen-lockfile
 
-      - name: Deploy to WordPress.org
-        id: deploy
-        uses: 10up/action-wordpress-plugin-deploy@stable
-        with:
-          generate-zip: true
-        env:
-          SVN_USERNAME: ${{ secrets.SVN_USERNAME }}
-          SVN_PASSWORD: ${{ secrets.SVN_PASSWORD }}
-          SLUG: clone-post-unsaved-changes
+            - name: Verify release checks and tag match
+              run: |
+                  pnpm typecheck
+                  pnpm lint:js
+                  pnpm lint:pkg-json
+                  pnpm test:unit
+                  php -l clone-post-unsaved-changes.php
+                  php -l uninstall.php
+                  php -l includes/rest-controller.php
+                  php -l includes/custom-tables.php
+                  node -e '
+                    const fs = require("node:fs");
+                    const assert = require("node:assert/strict");
+                    const tag = (process.env.GITHUB_REF_NAME || "").replace(/^v/, "");
+                    const pkg = JSON.parse(fs.readFileSync("package.json", "utf8")).version;
+                    const php = fs.readFileSync("clone-post-unsaved-changes.php", "utf8").match(/^\s*\*\s*Version:\s*(.+)$/m)?.[1]?.trim();
+                    const readme = fs.readFileSync("readme.txt", "utf8").match(/^Stable tag:\s*(.+)$/m)?.[1]?.trim();
+                    assert.ok(tag, "Missing release tag");
+                    assert.equal(tag, pkg, `Tag (${tag}) !== package.json (${pkg})`);
+                    assert.equal(tag, php, `Tag (${tag}) !== PHP header (${php})`);
+                    assert.equal(tag, readme, `Tag (${tag}) !== readme.txt (${readme})`);
+                  '
 
-      - name: Upload Release Asset
-        uses: softprops/action-gh-release@v2
-        with:
-          files: ${{ steps.deploy.outputs.zip-path }}
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+            - name: Build
+              run: pnpm build
+
+            - name: Deploy to WordPress.org
+              id: deploy
+              uses: 10up/action-wordpress-plugin-deploy@stable
+              with:
+                  generate-zip: true
+              env:
+                  SVN_USERNAME: ${{ secrets.SVN_USERNAME }}
+                  SVN_PASSWORD: ${{ secrets.SVN_PASSWORD }}
+                  SLUG: clone-post-unsaved-changes
+
+            - name: Upload Release Asset
+              uses: softprops/action-gh-release@v2
+              with:
+                  files: ${{ steps.deploy.outputs.zip-path }}
+              env:
+                  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

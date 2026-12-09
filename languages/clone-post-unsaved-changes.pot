@@ -2,14 +2,14 @@
 # This file is distributed under the GPLv2 or later.
 msgid ""
 msgstr ""
-"Project-Id-Version: Clone Post with Unsaved Changes to a Draft 1.0.3\n"
+"Project-Id-Version: Clone Post with Unsaved Changes to a Draft 1.1.0\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/clone-post-unsaved-changes\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-07-27T06:25:18+00:00\n"
+"POT-Creation-Date: 2026-12-08T13:17:21+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.13.0-alpha-16cc7a8\n"
 "X-Domain: clone-post-unsaved-changes\n"
@@ -39,90 +39,603 @@ msgstr ""
 msgid "https://profiles.wordpress.org/alimuzzamanalim/"
 msgstr ""
 
-#: build/index.js:1
-msgid "No post was returned by the server."
-msgstr ""
-
-#: build/index.js:1
-msgid "Unknown error"
-msgstr ""
-
-#: build/index.js:1
-#: build/index.js:8
+#: clone-post-unsaved-changes.php:182
+#: build/index.js:2
+#: build/index.js:18
 msgid "Save As"
 msgstr ""
 
+#: clone-post-unsaved-changes.php:183
+#: build/index.js:2
+msgid "Creating…"
+msgstr ""
+
+#: clone-post-unsaved-changes.php:184
+#: build/index.js:2
+msgid "Opening…"
+msgstr ""
+
+#: clone-post-unsaved-changes.php:185
+msgid "Save as draft"
+msgstr ""
+
+#: clone-post-unsaved-changes.php:186
+msgid "Draft title"
+msgstr ""
+
+#: clone-post-unsaved-changes.php:187
+#: build/index.js:8
+msgid "Open new draft in a new tab"
+msgstr ""
+
+#: clone-post-unsaved-changes.php:188
+#: build/index.js:8
+#: build/index.js:15
+msgid "Open draft"
+msgstr ""
+
+#: clone-post-unsaved-changes.php:189
+#: build/index.js:2
+#: build/index.js:15
+msgid "Draft created and opened in a new tab."
+msgstr ""
+
+#: clone-post-unsaved-changes.php:190
+#: build/index.js:2
+msgid "Draft created. Your browser blocked opening a new tab."
+msgstr ""
+
+#: clone-post-unsaved-changes.php:191
+#: build/index.js:8
+msgid "Close"
+msgstr ""
+
+#: clone-post-unsaved-changes.php:192
+#: build/index.js:8
+msgid "Cancel"
+msgstr ""
+
+#: clone-post-unsaved-changes.php:193
+msgid "Save As failed. The original document was not changed."
+msgstr ""
+
+#: clone-post-unsaved-changes.php:194
+msgid "This Elementor document cannot be copied safely."
+msgstr ""
+
+#: clone-post-unsaved-changes.php:195
+msgid "Untitled"
+msgstr ""
+
+#: clone-post-unsaved-changes.php:196
+msgid " (Copy)"
+msgstr ""
+
+#: includes/custom-tables.php:179
+msgid "A Meta Box custom-table row could not be copied."
+msgstr ""
+
+#: includes/custom-tables.php:287
+msgid "An ACF custom-table field could not be copied."
+msgstr ""
+
+#: includes/custom-tables.php:343
+msgid "The Events Calendar custom-table data could not be copied."
+msgstr ""
+
+#: includes/custom-tables.php:418
+msgid "A registered custom table definition is invalid."
+msgstr ""
+
+#: includes/custom-tables.php:427
+#: includes/custom-tables.php:437
+msgid "A registered custom table name is invalid."
+msgstr ""
+
+#: includes/custom-tables.php:446
+msgid "A registered custom table post_id_column is invalid."
+msgstr ""
+
+#: includes/custom-tables.php:458
+msgid "A registered custom table primary_key is invalid."
+msgstr ""
+
+#: includes/custom-tables.php:477
+msgid "A registered custom table does not exist."
+msgstr ""
+
+#: includes/custom-tables.php:518
+msgid "A custom-table row could not be copied."
+msgstr ""
+
+#: includes/rest-controller.php:33
+msgid "Source post ID to clone."
+msgstr ""
+
+#: includes/rest-controller.php:38
+msgid "Client-generated UUID v1-v5 for idempotent retries."
+msgstr ""
+
+#: includes/rest-controller.php:43
+msgid "Title for the newly created draft."
+msgstr ""
+
+#: includes/rest-controller.php:48
+msgid "Editor adapter identifier."
+msgstr ""
+
+#: includes/rest-controller.php:54
+msgid "Constrained unsaved editor state overlay."
+msgstr ""
+
+#: includes/rest-controller.php:93
+#: includes/rest-controller.php:102
+msgid "You cannot copy this post."
+msgstr ""
+
+#: includes/rest-controller.php:111
+#: includes/rest-controller.php:123
+msgid "You cannot create a draft of this post type."
+msgstr ""
+
+#: includes/rest-controller.php:178
+msgid "The Save As request could not be encoded safely."
+msgstr ""
+
+#: includes/rest-controller.php:250
+msgid "Save As failed while copying extended post data."
+msgstr ""
+
+#: includes/rest-controller.php:380
+msgid "The Save As request is invalid."
+msgstr ""
+
+#: includes/rest-controller.php:393
+msgid "This post has unsaved fields that Save As cannot safely copy."
+msgstr ""
+
+#: includes/rest-controller.php:401
+msgid "The Save As request contains an invalid text field."
+msgstr ""
+
+#: includes/rest-controller.php:406
+msgid "The Save As request contains an invalid discussion setting."
+msgstr ""
+
+#: includes/rest-controller.php:411
+msgid "The Save As request contains an invalid numeric field."
+msgstr ""
+
+#: includes/rest-controller.php:415
+msgid "The Save As request contains an invalid menu order."
+msgstr ""
+
+#: includes/rest-controller.php:418
+msgid "The taxonomy changes are invalid."
+msgstr ""
+
+#: includes/rest-controller.php:421
+msgid "The meta changes are invalid."
+msgstr ""
+
+#: includes/rest-controller.php:424
+msgid "The Elementor document snapshot is missing."
+msgstr ""
+
+#: includes/rest-controller.php:429
+msgid "The Elementor snapshot is only valid for Elementor requests."
+msgstr ""
+
+#: includes/rest-controller.php:467
+msgid "The Elementor document snapshot is invalid."
+msgstr ""
+
+#: includes/rest-controller.php:472
+msgid "The Elementor element snapshot is invalid."
+msgstr ""
+
+#: includes/rest-controller.php:476
+msgid "The Elementor settings snapshot is invalid."
+msgstr ""
+
+#: includes/rest-controller.php:481
+msgid "The Elementor snapshot contains a protected post field."
+msgstr ""
+
+#: includes/rest-controller.php:487
+msgid "The Elementor snapshot is too large or deeply nested."
+msgstr ""
+
+#: includes/rest-controller.php:525
+#: includes/rest-controller.php:541
+#: includes/rest-controller.php:544
+msgid "This post type is not supported by Save As."
+msgstr ""
+
+#: includes/rest-controller.php:547
+msgid "WooCommerce products require WooCommerce’s own duplicate workflow."
+msgstr ""
+
+#: includes/rest-controller.php:551
+msgid "WooCommerce’s product duplicate API is not available."
+msgstr ""
+
+#: includes/rest-controller.php:554
+#: includes/rest-controller.php:572
+msgid "Save As currently supports the block editor only."
+msgstr ""
+
+#: includes/rest-controller.php:561
+#: includes/rest-controller.php:564
+#: includes/rest-controller.php:699
+msgid "This WooCommerce product cannot be duplicated safely."
+msgstr ""
+
+#: includes/rest-controller.php:576
+msgid "This source post cannot be copied."
+msgstr ""
+
+#: includes/rest-controller.php:580
+msgid "Elementor documents require the Elementor Save As adapter."
+msgstr ""
+
+#: includes/rest-controller.php:583
+msgid "This post is not an Elementor document."
+msgstr ""
+
+#: includes/rest-controller.php:608
+#: includes/rest-controller.php:1515
+msgid "This post has changed meta that Save As is not configured to copy."
+msgstr ""
+
+#: includes/rest-controller.php:623
+msgid "This request ID was already used for different copy data."
+msgstr ""
+
+#: includes/rest-controller.php:628
+msgid "This Save As request is still being processed."
+msgstr ""
+
+#: includes/rest-controller.php:632
+msgid "This request ID cannot be reused."
+msgstr ""
+
+#: includes/rest-controller.php:669
+msgid "Unsaved WooCommerce product meta cannot be copied safely."
+msgstr ""
+
+#: includes/rest-controller.php:672
+msgid "Sticky status is not supported for WooCommerce products."
+msgstr ""
+
+#: includes/rest-controller.php:675
+msgid "Post formats are not supported for WooCommerce products."
+msgstr ""
+
+#: includes/rest-controller.php:678
+msgid "Post templates are not supported for WooCommerce products."
+msgstr ""
+
+#: includes/rest-controller.php:721
+#: includes/rest-controller.php:724
+#: includes/rest-controller.php:727
+msgid "WooCommerce could not create the new draft."
+msgstr ""
+
+#: includes/rest-controller.php:740
+#: includes/rest-controller.php:824
+msgid "WooCommerce changed the new draft unexpectedly."
+msgstr ""
+
+#: includes/rest-controller.php:810
+msgid "WooCommerce could not update the new draft."
+msgstr ""
+
+#: includes/rest-controller.php:849
+#: includes/rest-controller.php:1240
+msgid "A taxonomy is not available for this post type."
+msgstr ""
+
+#: includes/rest-controller.php:862
+#: includes/rest-controller.php:1281
+msgid "A taxonomy value is invalid."
+msgstr ""
+
+#: includes/rest-controller.php:865
+#: includes/rest-controller.php:871
+#: includes/rest-controller.php:1287
+#: includes/rest-controller.php:1294
+#: includes/rest-controller.php:1297
+msgid "You cannot assign one of the copied terms."
+msgstr ""
+
+#: includes/rest-controller.php:894
+#: includes/rest-controller.php:1361
+msgid "The featured media is invalid."
+msgstr ""
+
+#: includes/rest-controller.php:898
+#: includes/rest-controller.php:904
+#: includes/rest-controller.php:1368
+#: includes/rest-controller.php:1382
+msgid "The featured media could not be copied."
+msgstr ""
+
+#: includes/rest-controller.php:901
+#: includes/rest-controller.php:1375
+msgid "The featured media could not be removed."
+msgstr ""
+
+#: includes/rest-controller.php:1309
+msgid "Post formats are not supported for this post type."
+msgstr ""
+
+#: includes/rest-controller.php:1314
+msgid "The post format is invalid."
+msgstr ""
+
+#: includes/rest-controller.php:1320
+#: includes/rest-controller.php:1328
+msgid "The post format could not be copied."
+msgstr ""
+
+#: includes/rest-controller.php:1337
+msgid "Sticky status is only supported for posts."
+msgstr ""
+
+#: includes/rest-controller.php:1343
+msgid "The sticky status is invalid."
+msgstr ""
+
+#: includes/rest-controller.php:1347
+msgid "You cannot make this draft sticky."
+msgstr ""
+
+#: includes/rest-controller.php:1355
+msgid "The sticky status could not be copied."
+msgstr ""
+
+#: includes/rest-controller.php:1392
+msgid "The page template could not be copied."
+msgstr ""
+
+#: includes/rest-controller.php:1399
+msgid "The page template could not be cleared."
+msgstr ""
+
+#: includes/rest-controller.php:1492
+#: includes/rest-controller.php:1505
+msgid "A permitted meta value could not be copied."
+msgstr ""
+
+#: includes/rest-controller.php:1518
+msgid "You cannot update one of the copied meta keys."
+msgstr ""
+
+#: includes/rest-controller.php:1559
+msgid "A permitted meta value could not be updated."
+msgstr ""
+
+#: includes/rest-controller.php:1798
+msgid "Save As currently supports Elementor 4.2.x only."
+msgstr ""
+
+#: includes/rest-controller.php:1803
+#: includes/rest-controller.php:1813
+msgid "The installed Elementor document API is not supported."
+msgstr ""
+
+#: includes/rest-controller.php:1808
+msgid "This Elementor document type is not supported by Save As."
+msgstr ""
+
+#: includes/rest-controller.php:1841
+msgid "Elementor could not prepare the new draft."
+msgstr ""
+
+#: includes/rest-controller.php:1857
+msgid "Elementor could not save the new draft."
+msgstr ""
+
+#: includes/rest-controller.php:1861
+msgid "Elementor changed the new draft status unexpectedly."
+msgstr ""
+
+#: includes/rest-controller.php:1874
+#: includes/rest-controller.php:1878
+msgid "The installed Elementor CSS API is not supported."
+msgstr ""
+
+#: includes/rest-controller.php:1882
+msgid "Elementor could not generate the new draft stylesheet."
+msgstr ""
+
+#: includes/rest-controller.php:1919
+msgid "Elementor did not persist the complete editor snapshot."
+msgstr ""
+
+#: includes/rest-controller.php:1978
+msgid "The source post could not be read safely."
+msgstr ""
+
+#: includes/rest-controller.php:2002
+msgid "The source post could not be fingerprinted safely."
+msgstr ""
+
+#: includes/rest-controller.php:2021
+msgid "The original post changed while the copy was being created."
+msgstr ""
+
+#: build/index.js:1
+msgid "slug"
+msgstr ""
+
+#: build/index.js:1
+msgid "publish date"
+msgstr ""
+
+#: build/index.js:1
+msgid "status"
+msgstr ""
+
+#: build/index.js:1
+msgid "author"
+msgstr ""
+
+#: build/index.js:1
+msgid "password"
+msgstr ""
+
+#. translators: %s: comma-separated list of unsaved post field names.
+#: build/index.js:2
+#, js-format
+msgid "This post has unsaved fields that Save As cannot safely copy: %s."
+msgstr ""
+
+#: build/index.js:2
+msgid "No draft edit link was returned by the server."
+msgstr ""
+
+#: build/index.js:2
+msgid "Creating draft…"
+msgstr ""
+
+#: build/index.js:2
+msgid "Unknown error"
+msgstr ""
+
+#: build/index.js:2
+msgid "Create draft"
+msgstr ""
+
+#: build/index.js:2
+msgid "Draft created"
+msgstr ""
+
+#: build/index.js:2
+#: build/index.js:15
+msgid "Draft created. Opening it now…"
+msgstr ""
+
+#: build/index.js:2
+msgid "Please enter a title for the copy."
+msgstr ""
+
 #. translators: %s: the error message returned by the server.
-#: build/index.js:4
+#: build/index.js:5
 #, js-format
 msgid "Could not create the copy: %s"
 msgstr ""
 
-#: build/index.js:4
-#: build/index.js:5
-msgid "Draft created. Opening it now…"
+#. translators: %s: comma-separated list of core publishing fields (e.g. slug, publish date).
+#: build/index.js:8
+#, js-format
+msgid "Unsaved changes to %s will not be copied because new drafts start with fresh publishing settings."
 msgstr ""
 
-#: build/index.js:4
+#: build/index.js:8
+msgid "Edits to synced patterns or template parts are saved globally and will not be isolated to this draft."
+msgstr ""
+
+#: build/index.js:8
+msgid "Copied!"
+msgstr ""
+
+#: build/index.js:8
+msgid "Copy link"
+msgstr ""
+
+#: build/index.js:8
 msgid "Title for the copy"
 msgstr ""
 
-#: build/index.js:4
+#: build/index.js:8
+msgid "Keep this editor tab and its unsaved changes open."
+msgstr ""
+
+#: build/index.js:8
 msgid "Don't ask next time"
 msgstr ""
 
-#: build/index.js:4
+#: build/index.js:8
 msgid "You can reopen this dialog by Ctrl/⌘-clicking the “Save As” button."
 msgstr ""
 
-#: build/index.js:4
+#: build/index.js:8
 msgid "Hide the toolbar button"
 msgstr ""
 
-#: build/index.js:4
+#: build/index.js:8
 msgid "Hide the sidebar button"
 msgstr ""
 
-#: build/index.js:4
-msgid "The “Save As” item in the ⋮ menu always stays available."
+#: build/index.js:8
+msgid "The “Save As” item in the ⋮ menu and Command Palette always stay available."
 msgstr ""
 
-#: build/index.js:4
-msgid "Cancel"
+#: build/index.js:8
+msgid "(Copy)"
 msgstr ""
 
-#: build/index.js:4
-msgid "Opening…"
+#: build/index.js:8
+msgid "Copy"
 msgstr ""
 
-#: build/index.js:4
-msgid "Creating…"
+#. translators: 1: original post title, 2: copy sequence number starting at 2.
+#: build/index.js:9
+#, js-format
+msgid "%1$s (Copy %2$d)"
 msgstr ""
 
-#: build/index.js:4
-msgid "Create draft"
+#. translators: %d: copy sequence number, starting at 2.
+#: build/index.js:10
+#, js-format
+msgid "(Copy %d)"
 msgstr ""
 
 #. translators: %s: the original post title.
-#: build/index.js:5
+#: build/index.js:11
 #, js-format
 msgid "%s (Copy)"
 msgstr ""
 
-#: build/index.js:5
-msgid "(Copy)"
-msgstr ""
-
 #. translators: %s: the error message returned by the server.
-#: build/index.js:8
+#: build/index.js:14
+#: build/index.js:18
 #, js-format
 msgid "Save As failed: %s"
 msgstr ""
 
-#: build/index.js:8
-msgid "Ctrl/⌘ + Alt + S"
+#. translators: %s: comma-separated list of core publishing fields (e.g. slug, publish date).
+#: build/index.js:15
+#, js-format
+msgid "(Skipped %s.)"
 msgstr ""
 
-#: build/index.js:8
-msgid "Control or Command Alt S"
+#: build/index.js:15
+msgid "Draft created. Your browser blocked the new tab."
+msgstr ""
+
+#: build/index.js:18
+msgid "Save As (Clone post to draft)"
+msgstr ""
+
+#: build/index.js:18
+msgid "Save As (Clone to draft)"
+msgstr ""
+
+#: build/index.js:18
+msgid "⌥⌘S"
+msgstr ""
+
+#: build/index.js:18
+msgid "Ctrl+Alt+S"
+msgstr ""
+
+#: build/index.js:18
+msgid "Option Command S"
+msgstr ""
+
+#: build/index.js:18
+msgid "Control Alt S"
 msgstr ""

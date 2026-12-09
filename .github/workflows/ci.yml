@@ -1,0 +1,100 @@
+name: CI
+
+on:
+    push:
+        branches: [main]
+    pull_request:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: ci-${{ github.ref }}
+    cancel-in-progress: true
+
+jobs:
+    checks:
+        name: Typecheck, Lint, JS Unit Tests, Build & Packaging
+        runs-on: ubuntu-latest
+        steps:
+            - name: Checkout
+              uses: actions/checkout@v4
+
+            - name: Setup pnpm
+              uses: pnpm/action-setup@v4
+
+            - name: Setup Node
+              uses: actions/setup-node@v4
+              with:
+                  node-version: 22
+                  cache: pnpm
+
+            - name: Install dependencies
+              run: pnpm install --frozen-lockfile
+
+            - name: Typecheck
+              run: pnpm typecheck
+
+            - name: Lint JS/TS
+              run: pnpm lint:js
+
+            - name: Lint package.json
+              run: pnpm lint:pkg-json
+
+            - name: JS Unit Tests
+              run: pnpm test:unit:js
+
+            - name: Build production bundle
+              run: pnpm build
+
+            - name: Verify version consistency
+              run: |
+                  node -e '
+                    const fs = require("node:fs");
+                    const assert = require("node:assert/strict");
+                    const pkg = JSON.parse(fs.readFileSync("package.json", "utf8")).version;
+                    const php = fs.readFileSync("clone-post-unsaved-changes.php", "utf8").match(/^\s*\*\s*Version:\s*(.+)$/m)?.[1]?.trim();
+                    const readme = fs.readFileSync("readme.txt", "utf8").match(/^Stable tag:\s*(.+)$/m)?.[1]?.trim();
+                    const pot = fs.readFileSync("languages/clone-post-unsaved-changes.pot", "utf8").match(/"Project-Id-Version:[^"]*?\s([0-9]+\.[0-9]+\.[0-9]+)\\n"/)?.[1]?.trim();
+                    assert.equal(php, pkg, `PHP Version (${php}) !== package.json (${pkg})`);
+                    assert.equal(readme, pkg, `readme.txt Stable tag (${readme}) !== package.json (${pkg})`);
+                    assert.equal(pot, pkg, `.pot Project-Id-Version (${pot}) !== package.json (${pkg})`);
+                    console.log(`Versions match cleanly: ${pkg}`);
+                  '
+
+            - name: Verify plugin-zip manifest
+              run: |
+                  pnpm plugin-zip
+                  ZIP="../clone-post-unsaved-changes.zip"
+                  LIST=$(unzip -Z1 "$ZIP")
+                  echo "$LIST" | grep -qx "clone-post-unsaved-changes/uninstall.php"
+                  echo "$LIST" | grep -qx "clone-post-unsaved-changes/build/index.js"
+                  echo "$LIST" | grep -qx "clone-post-unsaved-changes/build/index.asset.php"
+                  echo "$LIST" | grep -qx "clone-post-unsaved-changes/clone-post-unsaved-changes.php"
+                  if echo "$LIST" | grep -qE "^clone-post-unsaved-changes/(src/|tests/|package\.json$|README\.md$)"; then
+                    echo "Unexpected dev/test files in plugin zip"
+                    exit 1
+                  fi
+                  rm -f "$ZIP"
+
+    php:
+        name: PHP ${{ matrix.php }} Syntax & Unit Tests
+        runs-on: ubuntu-latest
+        strategy:
+            fail-fast: false
+            matrix:
+                php: ['7.4', '8.3', '8.4']
+        steps:
+            - name: Checkout
+              uses: actions/checkout@v4
+
+            - name: Setup PHP
+              uses: shivammathur/setup-php@v2
+              with:
+                  php-version: ${{ matrix.php }}
+
+            - name: PHP syntax lint
+              run: find . -name '*.php' -not -path './node_modules/*' -not -path './build/*' -print0 | xargs -0 -n1 php -l
+
+            - name: PHP CLI unit tests
+              run: php tests/unit/php/run.php

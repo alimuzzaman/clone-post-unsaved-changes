@@ -277,8 +277,9 @@ function clone_contract_create_fixture() {
 		)
 	);
 	add_post_meta( $source_id, 'clone_contract_default', 'saved default value' );
-	add_post_meta( $source_id, 'clone_contract_private', 'must not copy' );
-	add_post_meta( $source_id, '_clone_contract_internal', 'must not copy' );
+	add_post_meta( $source_id, 'clone_contract_slashes', wp_slash( 'C:\\Users\\demo\\"quoted"\\path' ) );
+	add_post_meta( $source_id, 'clone_contract_private', 'saved custom field value' );
+	add_post_meta( $source_id, '_clone_contract_internal', 'saved internal plugin value' );
 	add_post_meta( $source_id, '_edit_lock', (string) time() );
 
 	$comment_id = wp_insert_comment(
@@ -848,17 +849,26 @@ function clone_contract_run( $state ) {
 		clone_contract_assert( $result, 'custom-table rows are not copied', empty( $target['custom_rows'] ), $target['custom_rows'] );
 	}
 
-	// With no narrowing filter installed, a registered show_in_rest key is
-	// copied by the default metadata contract, including an unsaved overlay.
+	// With no narrowing filter installed, all non-excluded saved meta is copied
+	// (including serialized arrays, backslash strings, and unregistered plugin
+	// meta), operational keys remain excluded, and registered REST meta accepts
+	// unsaved overlays.
 	$default_meta_body = clone_contract_success_body( $state );
 	$default_meta_body['request_id'] = wp_generate_uuid4();
 	$default_meta_body['copy_title'] = 'Default registered meta clone ' . $state['suffix'];
 	$default_meta_body['edited']['title'] = $default_meta_body['copy_title'];
+	$default_meta_body['edited']['sticky'] = false;
 	$default_meta_body['edited']['meta'] = array( 'clone_contract_default' => 'unsaved default value' );
 	remove_filter( 'clone_post_unsaved_changes_allowed_meta_keys', 'clone_contract_allowed_meta_keys', 10 );
+	$exclude_wildcard = static function ( $patterns ) {
+		$patterns[] = '_clone_contract_*';
+		return $patterns;
+	};
+	add_filter( 'clone_post_unsaved_changes_excluded_meta_keys', $exclude_wildcard, 10, 1 );
 	try {
 		$default_meta_response = clone_contract_response_info( clone_contract_dispatch( $default_meta_body, $state['user_id'], $state['nonce'] ) );
 	} finally {
+		remove_filter( 'clone_post_unsaved_changes_excluded_meta_keys', $exclude_wildcard, 10 );
 		add_filter( 'clone_post_unsaved_changes_allowed_meta_keys', 'clone_contract_allowed_meta_keys', 10, 3 );
 	}
 	$default_meta_target_id = ! empty( $default_meta_response['data']['id'] ) ? (int) $default_meta_response['data']['id'] : 0;
@@ -875,6 +885,174 @@ function clone_contract_run( $state ) {
 			'response' => $default_meta_response,
 			'meta'     => isset( $default_meta_target['meta'] ) ? $default_meta_target['meta'] : array(),
 		)
+	);
+	clone_contract_assert(
+		$result,
+		'unmodified saved serialized meta is preserved without double-serialization',
+		$default_meta_target_id > 0 && isset( $default_meta_target['meta']['clone_contract_serialized'] ) && array( array( 'saved' => true, 'kind' => 'serialized fixture' ) ) === $default_meta_target['meta']['clone_contract_serialized'],
+		isset( $default_meta_target['meta']['clone_contract_serialized'] ) ? $default_meta_target['meta']['clone_contract_serialized'] : null
+	);
+	clone_contract_assert(
+		$result,
+		'saved meta containing backslashes is preserved intact',
+		$default_meta_target_id > 0 && isset( $default_meta_target['meta']['clone_contract_slashes'] ) && array( 'C:\\Users\\demo\\"quoted"\\path' ) === $default_meta_target['meta']['clone_contract_slashes'],
+		isset( $default_meta_target['meta']['clone_contract_slashes'] ) ? $default_meta_target['meta']['clone_contract_slashes'] : null
+	);
+	clone_contract_assert(
+		$result,
+		'saved non-excluded custom fields are copied while wildcard and operational keys stay excluded',
+		$default_meta_target_id > 0
+			&& isset( $default_meta_target['meta']['clone_contract_private'] )
+			&& array( 'saved custom field value' ) === $default_meta_target['meta']['clone_contract_private']
+			&& ! isset( $default_meta_target['meta']['_clone_contract_internal'], $default_meta_target['meta']['_edit_lock'] ),
+		isset( $default_meta_target['meta'] ) ? array_keys( $default_meta_target['meta'] ) : array()
+	);
+
+	// Declarative custom-table cloning, lifecycle hooks, and rollback on failure.
+	$after_clone_fired = array();
+	$register_custom_table = static function ( $tables, $source ) use ( $state ) {
+		if ( (int) $state['source_id'] === (int) $source->ID ) {
+			$tables[] = array(
+				'table'          => $state['table'],
+				'prefixed'       => true,
+				'post_id_column' => 'post_id',
+				'primary_key'    => 'id',
+			);
+		}
+		return $tables;
+	};
+	$track_after_clone = static function ( $new_id, $source, $valid, $adapter ) use ( &$after_clone_fired ) {
+		$after_clone_fired = array(
+			'target_id' => (int) $new_id,
+			'source_id' => (int) $source->ID,
+			'adapter'   => $adapter,
+		);
+	};
+	$force_publish_attempt = static function ( $fields ) {
+		$fields['post_status'] = 'publish';
+		return $fields;
+	};
+	$custom_table_body = clone_contract_success_body( $state );
+	$custom_table_body['request_id'] = wp_generate_uuid4();
+	$custom_table_body['copy_title'] = 'Custom table registered clone ' . $state['suffix'];
+	$custom_table_body['edited']['title'] = $custom_table_body['copy_title'];
+	add_filter( 'clone_post_unsaved_changes_custom_tables', $register_custom_table, 10, 2 );
+	add_filter( 'clone_post_unsaved_changes_draft_args', $force_publish_attempt, 10, 1 );
+	add_action( 'clone_post_unsaved_changes_after_clone', $track_after_clone, 10, 4 );
+	try {
+		$custom_table_response = clone_contract_response_info( clone_contract_dispatch( $custom_table_body, $state['user_id'], $state['nonce'] ) );
+	} finally {
+		remove_filter( 'clone_post_unsaved_changes_custom_tables', $register_custom_table, 10 );
+		remove_filter( 'clone_post_unsaved_changes_draft_args', $force_publish_attempt, 10 );
+		remove_action( 'clone_post_unsaved_changes_after_clone', $track_after_clone, 10 );
+	}
+	$custom_table_target_id = ! empty( $custom_table_response['data']['id'] ) ? (int) $custom_table_response['data']['id'] : 0;
+	if ( $custom_table_target_id ) {
+		$result['target_ids'][] = $custom_table_target_id;
+	}
+	$custom_table_target = $custom_table_target_id ? clone_contract_snapshot( $custom_table_target_id ) : array();
+	clone_contract_assert(
+		$result,
+		'registered custom-table rows are copied to the new draft',
+		$custom_table_target_id > 0 && ! empty( $custom_table_target['custom_rows'] ) && 'custom table data must not be copied' === $custom_table_target['custom_rows'][0]['payload'],
+		$custom_table_target
+	);
+	clone_contract_assert(
+		$result,
+		'draft_args filter cannot override draft status and after_clone action fires',
+		$custom_table_target_id > 0
+			&& 'draft' === $custom_table_target['post_status']
+			&& $after_clone_fired === array( 'target_id' => $custom_table_target_id, 'source_id' => (int) $state['source_id'], 'adapter' => 'core' ),
+		array( 'status' => isset( $custom_table_target['post_status'] ) ? $custom_table_target['post_status'] : null, 'hook' => $after_clone_fired )
+	);
+
+	// Verify rollback deletes copied custom-table rows when clone_custom_data fails.
+	global $wpdb;
+	$custom_rows_before_fail = (int) $wpdb->get_var( "SELECT COUNT(*) FROM `{$state['table']}`" );
+	$fail_custom_data = static function () {
+		return new WP_Error( 'clone_contract_forced_failure', 'Forced custom data failure.', array( 'status' => 500 ) );
+	};
+	$rollback_body = clone_contract_success_body( $state );
+	$rollback_body['request_id'] = wp_generate_uuid4();
+	add_filter( 'clone_post_unsaved_changes_custom_tables', $register_custom_table, 10, 2 );
+	add_filter( 'clone_post_unsaved_changes_clone_custom_data', $fail_custom_data, 10, 1 );
+	try {
+		clone_contract_expect_rejected( $result, 'custom-table failure rolls back draft post', $rollback_body, $state );
+	} finally {
+		remove_filter( 'clone_post_unsaved_changes_custom_tables', $register_custom_table, 10 );
+		remove_filter( 'clone_post_unsaved_changes_clone_custom_data', $fail_custom_data, 10 );
+	}
+	$custom_rows_after_fail = (int) $wpdb->get_var( "SELECT COUNT(*) FROM `{$state['table']}`" );
+	clone_contract_assert(
+		$result,
+		'custom-table failure rolls back copied custom-table rows',
+		$custom_rows_before_fail === $custom_rows_after_fail,
+		array( 'before' => $custom_rows_before_fail, 'after' => $custom_rows_after_fail )
+	);
+
+	// Verify missing registered custom table fails closed with a WP_Error.
+	$missing_table_filter = static function ( $tables ) {
+		$tables[] = array( 'table' => 'clone_contract_nonexistent_table' );
+		return $tables;
+	};
+	$missing_table_body = clone_contract_success_body( $state );
+	$missing_table_body['request_id'] = wp_generate_uuid4();
+	add_filter( 'clone_post_unsaved_changes_custom_tables', $missing_table_filter, 10, 1 );
+	try {
+		clone_contract_expect_rejected( $result, 'missing registered custom table fails closed', $missing_table_body, $state );
+	} finally {
+		remove_filter( 'clone_post_unsaved_changes_custom_tables', $missing_table_filter, 10 );
+	}
+
+	// Verify null overlay meta deletes the copied meta key and featured_media => 0 removes thumbnail.
+	$clear_overlay_body = clone_contract_success_body( $state );
+	$clear_overlay_body['request_id'] = wp_generate_uuid4();
+	$clear_overlay_body['copy_title'] = 'Cleared meta and thumbnail clone ' . $state['suffix'];
+	$clear_overlay_body['edited']['title'] = $clear_overlay_body['copy_title'];
+	$clear_overlay_body['edited']['featured_media'] = 0;
+	$clear_overlay_body['edited']['meta'] = array( 'clone_contract_allowed' => null );
+	$clear_overlay_response = clone_contract_response_info( clone_contract_dispatch( $clear_overlay_body, $state['user_id'], $state['nonce'] ) );
+	$clear_overlay_id = ! empty( $clear_overlay_response['data']['id'] ) ? (int) $clear_overlay_response['data']['id'] : 0;
+	if ( $clear_overlay_id ) {
+		$result['target_ids'][] = $clear_overlay_id;
+	}
+	$clear_overlay_target = $clear_overlay_id ? clone_contract_snapshot( $clear_overlay_id ) : array();
+	clone_contract_assert(
+		$result,
+		'null overlay meta deletes copied key and featured_media 0 clears thumbnail',
+		$clear_overlay_id > 0 && ! isset( $clear_overlay_target['meta']['clone_contract_allowed'] ) && 0 === $clear_overlay_target['thumbnail'],
+		$clear_overlay_target
+	);
+
+	// Verify sticky_posts option is cleaned up when draft creation rolls back.
+	$sticky_option_before = get_option( 'sticky_posts', array() );
+	$sticky_rollback_body = clone_contract_sticky_body( $state, true );
+	$sticky_rollback_body['request_id'] = wp_generate_uuid4();
+	add_filter( 'clone_post_unsaved_changes_clone_custom_data', $fail_custom_data, 10, 1 );
+	try {
+		clone_contract_expect_rejected( $result, 'sticky draft failure rolls back post', $sticky_rollback_body, $state );
+	} finally {
+		remove_filter( 'clone_post_unsaved_changes_clone_custom_data', $fail_custom_data, 10 );
+	}
+	$sticky_option_after = get_option( 'sticky_posts', array() );
+	clone_contract_assert(
+		$result,
+		'sticky draft rollback cleans up sticky_posts option',
+		$sticky_option_before === $sticky_option_after,
+		array( 'before' => $sticky_option_before, 'after' => $sticky_option_after )
+	);
+
+	// Verify unauthenticated requests are rejected with no target created.
+	$unauth_body = clone_contract_success_body( $state );
+	$unauth_body['request_id'] = wp_generate_uuid4();
+	$unauth_before = clone_contract_count_posts();
+	$unauth_response = clone_contract_response_info( clone_contract_dispatch( $unauth_body, 0, '' ) );
+	wp_set_current_user( (int) $state['user_id'] );
+	clone_contract_assert(
+		$result,
+		'unauthenticated request is rejected with no target',
+		( ! empty( $unauth_response['error'] ) || ( isset( $unauth_response['status'] ) && $unauth_response['status'] >= 400 ) ) && $unauth_before === clone_contract_count_posts(),
+		$unauth_response
 	);
 
 	$format_fallback_body = clone_contract_format_fallback_body( $state );
@@ -944,7 +1122,7 @@ function clone_contract_run( $state ) {
 	$result['responses']['idempotency_conflict'] = $conflict_info;
 	clone_contract_assert( $result, 'same request_id with a different payload is rejected', ! empty( $conflict_info['error'] ) || $conflict_info['status'] >= 400, $conflict_info );
 
-	$idempotency_option = 'clone_post_unsaved_changes_' . md5( $body['request_id'] );
+	$idempotency_option = 'clone_post_unsaved_changes_' . md5( $state['user_id'] . ':' . $body['request_id'] );
 	$idempotency_record = get_option( $idempotency_option, array() );
 	clone_contract_assert(
 		$result,
@@ -1042,7 +1220,7 @@ function clone_contract_run( $state ) {
 	$elementor_mode = $body;
 	$elementor_mode['request_id'] = wp_generate_uuid4();
 	$elementor_mode['editor'] = 'elementor';
-	clone_contract_expect_rejected( $result, 'Elementor editor mode is blocked without a pinned adapter', $elementor_mode, $state );
+	clone_contract_expect_rejected( $result, 'Elementor editor mode is rejected for non-Elementor sources or without Elementor adapter', $elementor_mode, $state );
 
 	$elementor_reserved = $body;
 	$elementor_reserved['request_id'] = wp_generate_uuid4();
@@ -1111,6 +1289,259 @@ function clone_contract_run( $state ) {
 	$missing_source['source_id'] = 999999999;
 	$missing_source['request_id'] = wp_generate_uuid4();
 	clone_contract_expect_rejected( $result, 'missing source is rejected before insertion', $missing_source, $state );
+
+	// Excluded `category` taxonomy on standard `post` clears WP's default Uncategorized term.
+	$exclude_category = static function ( $taxonomies ) {
+		$taxonomies[] = 'category';
+		return $taxonomies;
+	};
+	$excluded_cat_body = clone_contract_sticky_body( $state, false );
+	$excluded_cat_body['copy_title'] = 'Excluded category post ' . $state['suffix'];
+	$excluded_cat_body['edited']['title'] = $excluded_cat_body['copy_title'];
+	add_filter( 'clone_post_unsaved_changes_excluded_taxonomies', $exclude_category, 10, 1 );
+	try {
+		$excluded_cat_response = clone_contract_response_info( clone_contract_dispatch( $excluded_cat_body, $state['user_id'], $state['nonce'] ) );
+	} finally {
+		remove_filter( 'clone_post_unsaved_changes_excluded_taxonomies', $exclude_category, 10 );
+	}
+	$excluded_cat_target_id = ! empty( $excluded_cat_response['data']['id'] ) ? (int) $excluded_cat_response['data']['id'] : 0;
+	if ( $excluded_cat_target_id ) {
+		$result['target_ids'][] = $excluded_cat_target_id;
+	}
+	$excluded_cat_terms = $excluded_cat_target_id ? wp_get_object_terms( $excluded_cat_target_id, 'category', array( 'fields' => 'ids' ) ) : array( 'missing' );
+	clone_contract_assert(
+		$result,
+		'excluding category leaves zero terms instead of WordPress default category',
+		$excluded_cat_target_id > 0 && is_array( $excluded_cat_terms ) && empty( $excluded_cat_terms ),
+		$excluded_cat_terms
+	);
+
+	// save_post-initialized meta deduplication, expanded default exclusions, and raw serialized objects.
+	$meta_edge_source_id = clone_contract_insert_post(
+		array(
+			'post_type'    => 'clone_contract_item',
+			'post_status'  => 'publish',
+			'post_title'   => 'Meta edge source ' . $state['suffix'],
+			'post_content' => 'Meta edge source content.',
+			'post_author'  => $state['user_id'],
+		)
+	);
+	add_post_meta( $meta_edge_source_id, 'clone_contract_default', 'saved default value' );
+	add_post_meta( $meta_edge_source_id, '_jetpack_related_posts_cache', 'cached-jetpack' );
+	add_post_meta( $meta_edge_source_id, '_trp_test', 'cached-translatepress' );
+	add_post_meta( $meta_edge_source_id, '_cdp_origin', 'cached-cdp' );
+	$raw_serialized_obj = 'O:28:"CloneContractUninstantiable":1:{s:1:"x";i:1;}';
+	$wpdb->insert(
+		$wpdb->postmeta,
+		array(
+			'post_id'    => $meta_edge_source_id,
+			'meta_key'   => 'clone_contract_raw_object',
+			'meta_value' => $raw_serialized_obj,
+		),
+		array( '%d', '%s', '%s' )
+	);
+	$init_meta_on_save = static function ( $post_id, $post, $update ) {
+		if ( ! $update && 'draft' === $post->post_status && 'clone_contract_item' === $post->post_type ) {
+			add_post_meta( $post_id, 'clone_contract_default', 'save_post_init' );
+		}
+	};
+	$meta_edge_body = array(
+		'source_id'  => $meta_edge_source_id,
+		'request_id' => wp_generate_uuid4(),
+		'editor'     => 'block',
+		'copy_title' => 'Meta edge target ' . $state['suffix'],
+		'edited'     => array( 'title' => 'Meta edge target ' . $state['suffix'] ),
+	);
+	remove_filter( 'clone_post_unsaved_changes_allowed_meta_keys', 'clone_contract_allowed_meta_keys', 10 );
+	add_action( 'save_post', $init_meta_on_save, 10, 3 );
+	try {
+		$meta_edge_response = clone_contract_response_info( clone_contract_dispatch( $meta_edge_body, $state['user_id'], $state['nonce'] ) );
+	} finally {
+		remove_action( 'save_post', $init_meta_on_save, 10 );
+		add_filter( 'clone_post_unsaved_changes_allowed_meta_keys', 'clone_contract_allowed_meta_keys', 10, 3 );
+		wp_delete_post( $meta_edge_source_id, true );
+	}
+	$meta_edge_target_id = ! empty( $meta_edge_response['data']['id'] ) ? (int) $meta_edge_response['data']['id'] : 0;
+	if ( $meta_edge_target_id ) {
+		$result['target_ids'][] = $meta_edge_target_id;
+	}
+	$meta_edge_snapshot = $meta_edge_target_id ? clone_contract_snapshot( $meta_edge_target_id ) : array();
+	$copied_raw_obj = $meta_edge_target_id ? $wpdb->get_var(
+		$wpdb->prepare(
+			"SELECT meta_value FROM {$wpdb->postmeta} WHERE post_id = %d AND meta_key = %s",
+			$meta_edge_target_id,
+			'clone_contract_raw_object'
+		)
+	) : null;
+	clone_contract_assert(
+		$result,
+		'save_post-initialized meta is replaced without duplication and new default exclusions stay omitted',
+		$meta_edge_target_id > 0
+			&& isset( $meta_edge_snapshot['meta']['clone_contract_default'] )
+			&& array( 'saved default value' ) === $meta_edge_snapshot['meta']['clone_contract_default']
+			&& ! isset(
+				$meta_edge_snapshot['meta']['_jetpack_related_posts_cache'],
+				$meta_edge_snapshot['meta']['_trp_test'],
+				$meta_edge_snapshot['meta']['_cdp_origin']
+			),
+		isset( $meta_edge_snapshot['meta'] ) ? $meta_edge_snapshot['meta'] : $meta_edge_response
+	);
+	clone_contract_assert(
+		$result,
+		'serialized PHP object meta is preserved raw without class instantiation',
+		$meta_edge_target_id > 0 && $raw_serialized_obj === $copied_raw_obj,
+		array( 'expected' => $raw_serialized_obj, 'actual' => $copied_raw_obj )
+	);
+
+	// post_content_filtered preservation vs clearing and KSES rgba() inline color CSS preservation.
+	$kses_source_content = '<!-- wp:paragraph --><p><span style="color: rgba(12, 34, 56, 0.5)">Highlight</span></p><!-- /wp:paragraph -->';
+	$filtered_source_id  = clone_contract_insert_post(
+		array(
+			'post_type'    => 'post',
+			'post_status'  => 'publish',
+			'post_title'   => 'Filtered KSES source ' . $state['suffix'],
+			'post_content' => $kses_source_content,
+			'post_author'  => $state['user_id'],
+		)
+	);
+	$wpdb->update(
+		$wpdb->posts,
+		array( 'post_content_filtered' => 'Markdown source payload' ),
+		array( 'ID' => $filtered_source_id ),
+		array( '%s' ),
+		array( '%d' )
+	);
+	clean_post_cache( $filtered_source_id );
+	$was_unfiltered = current_user_can( 'unfiltered_html' );
+	$deny_unfiltered = static function ( $caps, $cap ) {
+		if ( 'unfiltered_html' === $cap ) {
+			return array( 'do_not_allow' );
+		}
+		return $caps;
+	};
+	add_filter( 'map_meta_cap', $deny_unfiltered, 10, 2 );
+	if ( function_exists( 'kses_init_filters' ) ) {
+		kses_init_filters();
+	}
+	try {
+		$keep_filtered_body = array(
+			'source_id'  => $filtered_source_id,
+			'request_id' => wp_generate_uuid4(),
+			'editor'     => 'block',
+			'copy_title' => 'Keep filtered clone ' . $state['suffix'],
+			'edited'     => array( 'title' => 'Keep filtered clone ' . $state['suffix'] ),
+		);
+		$keep_filtered_resp = clone_contract_response_info( clone_contract_dispatch( $keep_filtered_body, $state['user_id'], $state['nonce'] ) );
+		$keep_filtered_id   = ! empty( $keep_filtered_resp['data']['id'] ) ? (int) $keep_filtered_resp['data']['id'] : 0;
+		if ( $keep_filtered_id ) {
+			$result['target_ids'][] = $keep_filtered_id;
+		}
+		$keep_filtered_post = $keep_filtered_id ? get_post( $keep_filtered_id ) : null;
+		clone_contract_assert(
+			$result,
+			'unedited content preserves post_content_filtered and KSES rgba() inline color',
+			$keep_filtered_post
+				&& 'Markdown source payload' === $keep_filtered_post->post_content_filtered
+				&& 1 === preg_match( '/rgba\(\s*12\s*,\s*34\s*,\s*56\s*,\s*0\.5\s*\)/', $keep_filtered_post->post_content ),
+			$keep_filtered_post ? array( 'filtered' => $keep_filtered_post->post_content_filtered, 'content' => $keep_filtered_post->post_content ) : $keep_filtered_resp
+		);
+
+		$edit_filtered_body = array(
+			'source_id'  => $filtered_source_id,
+			'request_id' => wp_generate_uuid4(),
+			'editor'     => 'block',
+			'copy_title' => 'Edited filtered clone ' . $state['suffix'],
+			'edited'     => array(
+				'title'   => 'Edited filtered clone ' . $state['suffix'],
+				'content' => '<!-- wp:paragraph --><p><span style="color: rgba(12, 34, 56, 0.5)">Edited</span></p><!-- /wp:paragraph -->',
+			),
+		);
+		$edit_filtered_resp = clone_contract_response_info( clone_contract_dispatch( $edit_filtered_body, $state['user_id'], $state['nonce'] ) );
+		$edit_filtered_id   = ! empty( $edit_filtered_resp['data']['id'] ) ? (int) $edit_filtered_resp['data']['id'] : 0;
+		if ( $edit_filtered_id ) {
+			$result['target_ids'][] = $edit_filtered_id;
+		}
+		$edit_filtered_post = $edit_filtered_id ? get_post( $edit_filtered_id ) : null;
+		clone_contract_assert(
+			$result,
+			'edited content clears post_content_filtered while keeping KSES rgba() inline color',
+			$edit_filtered_post
+				&& '' === $edit_filtered_post->post_content_filtered
+				&& 1 === preg_match( '/rgba\(\s*12\s*,\s*34\s*,\s*56\s*,\s*0\.5\s*\)/', $edit_filtered_post->post_content ),
+			$edit_filtered_post ? array( 'filtered' => $edit_filtered_post->post_content_filtered, 'content' => $edit_filtered_post->post_content ) : $edit_filtered_resp
+		);
+	} finally {
+		remove_filter( 'map_meta_cap', $deny_unfiltered, 10 );
+		if ( $was_unfiltered && function_exists( 'kses_remove_filters' ) ) {
+			kses_remove_filters();
+		}
+		wp_delete_post( $filtered_source_id, true );
+	}
+
+	// Empty taxonomy overlay enforces assign_terms capability (403) before modifying terms.
+	$category_tax     = get_taxonomy( 'category' );
+	$prev_assign_cap  = $category_tax ? $category_tax->cap->assign_terms : 'edit_posts';
+	$revoke_assign_cap = static function ( $caps, $cap ) {
+		if ( 'clone_contract_assign_tax' === $cap ) {
+			return array( 'do_not_allow' );
+		}
+		return $caps;
+	};
+	$empty_tax_forbid = $body;
+	$empty_tax_forbid['request_id'] = wp_generate_uuid4();
+	$empty_tax_forbid['edited']['taxonomies']['categories'] = array();
+	if ( $category_tax ) {
+		$category_tax->cap->assign_terms = 'clone_contract_assign_tax';
+	}
+	add_filter( 'map_meta_cap', $revoke_assign_cap, 10, 2 );
+	try {
+		$forbid_info = clone_contract_expect_rejected( $result, 'empty taxonomy overlay respects assign_terms cap', $empty_tax_forbid, $state );
+		if ( ! empty( $forbid_info['data']['id'] ) ) {
+			$result['target_ids'][] = (int) $forbid_info['data']['id'];
+		}
+		clone_contract_assert(
+			$result,
+			'empty taxonomy assign_terms rejection returns HTTP 403',
+			isset( $forbid_info['status'] ) && 403 === (int) $forbid_info['status'],
+			$forbid_info
+		);
+	} finally {
+		remove_filter( 'map_meta_cap', $revoke_assign_cap, 10 );
+		if ( $category_tax ) {
+			$category_tax->cap->assign_terms = $prev_assign_cap;
+		}
+	}
+
+	// Invalid scalar/type inputs are rejected with HTTP 400 and create no posts.
+	$invalid_scalar_cases = array(
+		'non-numeric featured_media' => static function ( $payload ) {
+			$payload['edited']['featured_media'] = 'abc';
+			return $payload;
+		},
+		'array menu_order'           => static function ( $payload ) {
+			$payload['edited']['menu_order'] = array( 1 );
+			return $payload;
+		},
+		'invalid comment_status'     => static function ( $payload ) {
+			$payload['edited']['comment_status'] = 'invalid';
+			return $payload;
+		},
+		'array copy_title'           => static function ( $payload ) {
+			$payload['copy_title'] = array( 'bad' );
+			return $payload;
+		},
+	);
+	foreach ( $invalid_scalar_cases as $label => $mutate ) {
+		$invalid_payload = $mutate( $body );
+		$invalid_payload['request_id'] = wp_generate_uuid4();
+		$invalid_info = clone_contract_expect_rejected( $result, 'invalid scalar type (' . $label . ')', $invalid_payload, $state );
+		clone_contract_assert(
+			$result,
+			'invalid scalar type (' . $label . ') returns HTTP 400',
+			isset( $invalid_info['status'] ) && 400 === (int) $invalid_info['status'],
+			$invalid_info
+		);
+	}
 
 	return $result;
 }
