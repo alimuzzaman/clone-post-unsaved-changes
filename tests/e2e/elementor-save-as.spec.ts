@@ -1,9 +1,18 @@
 /* eslint-disable import/no-unresolved -- Playwright is supplied by the disposable E2E runner. */
+import fs from 'node:fs';
+import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 
-const baseURL = process.env.WP_BASE_URL;
+const sandboxDescriptorPath = path.resolve( '.wp-env-port' );
+const sandboxDescriptor = fs.existsSync( sandboxDescriptorPath )
+	? ( JSON.parse( fs.readFileSync( sandboxDescriptorPath, 'utf8' ) ) as {
+			baseUrl?: string;
+			loginUrl?: string;
+	  } )
+	: undefined;
+const baseURL = process.env.WP_BASE_URL || sandboxDescriptor?.baseUrl;
 const storageState = process.env.WP_STORAGE_STATE;
-const loginURL = process.env.WP_LOGIN_URL;
+const loginURL = process.env.WP_LOGIN_URL || sandboxDescriptor?.loginUrl;
 const sourceId = process.env.CLONE_CONTRACT_ELEMENTOR_SOURCE_ID;
 
 const editorPath = ( id: string ) =>
@@ -101,14 +110,14 @@ function coreSnapshot( post: RestPost ) {
 	};
 }
 
-test.describe( 'Elementor 4.2.3 Save As contract', () => {
+test.describe( 'Elementor 4.2.x Save As contract', () => {
 	test( 'copies the frozen editor snapshot without autosaving the source', async ( {
 		page,
 	} ) => {
 		if ( ! baseURL || ! sourceId || ( ! storageState && ! loginURL ) ) {
 			test.skip(
 				true,
-				'Set WP_BASE_URL, WP_LOGIN_URL (or WP_STORAGE_STATE), and CLONE_CONTRACT_ELEMENTOR_SOURCE_ID for an authenticated Elementor 4.2.3 fixture.'
+				'Set WP_BASE_URL, WP_LOGIN_URL (or WP_STORAGE_STATE), and CLONE_CONTRACT_ELEMENTOR_SOURCE_ID for an authenticated Elementor 4.2.x fixture.'
 			);
 		}
 		await authenticate( page );

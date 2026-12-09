@@ -9,15 +9,15 @@ export interface TaxonomyOverlay {
 export interface EditedPostOverlay {
 	title: string;
 	content: string;
-	excerpt: unknown;
-	featured_media: unknown;
-	comment_status: unknown;
-	ping_status: unknown;
-	format: unknown;
-	sticky: unknown;
-	template: unknown;
-	parent: unknown;
-	menu_order: unknown;
+	excerpt?: unknown;
+	featured_media?: unknown;
+	comment_status?: unknown;
+	ping_status?: unknown;
+	format?: unknown;
+	sticky?: unknown;
+	template?: unknown;
+	parent?: unknown;
+	menu_order?: unknown;
 	taxonomies: TaxonomyOverlay;
 	meta?: Record< string, unknown >;
 }
@@ -35,4 +35,9 @@ export interface DraftResponse {
 	edit_url: string;
 	editor: 'core' | 'elementor';
 	adapter: 'core' | 'woocommerce' | 'elementor';
+}
+
+export interface BlockEditorConfig {
+	canCloneCurrentPost?: boolean;
+	currentPostId?: number;
 }

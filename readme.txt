@@ -2,9 +2,9 @@
 Contributors: alimuzzamanalim
 Tags: duplicate post, duplicate page, clone, copy, draft
 Requires at least: 6.6
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.3
+Stable tag: 1.1.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -14,19 +14,22 @@ Duplicate or clone any post or page into a new draft — including unsaved chang
 
 **Clone Post with Unsaved Changes to a Draft** adds a **Save As** button to the WordPress block editor. One click copies the post you are editing — including its unsaved changes — into a brand-new draft and opens it, so you can branch, version, or template your content without manually duplicating anything.
 
-It works with supported Gutenberg posts, pages, and public REST-enabled custom post types. The plugin copies saved core fields and registered taxonomies, then applies supported unsaved block-editor changes. Copies are always drafts. Elementor 4.2.3 post/page documents have a separate, version-pinned adapter that mirrors Elementor's persistent document defaults, captures the unsaved editor snapshot before any save, verifies that Elementor persisted the complete snapshot, and writes it only to the new draft; other versions and document types fail closed. WooCommerce products use WooCommerce's native duplicate workflow only when a block-editor integration invokes the server adapter; classic Woo product screens, product variations, and unsaved Woo-specific fields remain outside this contract.
+It works with supported Gutenberg posts, pages, and public REST-enabled custom post types. The plugin copies saved core fields, registered taxonomies, and non-excluded post meta (preserving serialized data and custom fields from plugins like ACF, Yoast SEO, and Rank Math), then applies supported unsaved block-editor changes. Copies are always drafts. Elementor 4.2.x post/page documents have a separate version-gated adapter that mirrors Elementor's persistent document defaults, captures the unsaved editor snapshot before any save, verifies that Elementor persisted the complete snapshot, and writes it only to the new draft; other versions and document types fail closed. WooCommerce products use WooCommerce's native duplicate workflow only when a block-editor integration invokes the server adapter; classic Woo product screens, product variations, and unsaved Woo-specific fields remain outside this contract. Meta Box Custom Tables and ACF Custom Database Tables are copied via their native APIs when installed, and developers can register bespoke custom tables or lifecycle hooks via filters.
 
 = Features =
 
 * **Save As button** in the editor header, next to the native *Save* button.
-* The same action is also available in the post sidebar and the editor's **⋮ (Options)** menu.
-* A confirmation dialog lets you set the new draft's title before copying.
-* New draft titles end in **(Copy)**, ready for you to adjust.
+* Optionally add a **Save As** button to the post sidebar from the dialog (hidden by default to keep the sidebar clutter-free), plus always-available access in the editor's **⋮ (Options)** menu and the **Command Palette** (`Ctrl/⌘ + K`).
+* A confirmation dialog lets you set the new draft's title before copying (press **Enter** to submit immediately).
+* Smart copy titles avoid stacked suffixes — `(Copy)` automatically increments to `(Copy 2)`, `(Copy 3)`, and so on.
+* **"Open new draft in a new tab"** lets you branch your unsaved edits without leaving the original editor tab.
 * **"Don't ask next time"** turns the dialog off for instant copies — Ctrl/⌘-click the button to bring it back.
-* Press **Ctrl/⌘ + Alt + S** to open Save As without reaching for the mouse.
-* Hide the toolbar and/or sidebar button from the dialog; the **⋮** menu item always stays available.
+* Press **Ctrl/⌘ + Alt + S** to trigger Save As without reaching for the mouse.
+* Preferences sync across browsers using WordPress User Preferences.
+* Show or hide the header toolbar and post sidebar buttons from the dialog (the sidebar button starts hidden by default); the **⋮** menu item and Command Palette command always stay available.
 * Copies are always created as **drafts**, so you never overwrite the original.
-* Uses a dedicated authenticated endpoint with capability checks and request-id idempotency.
+* Uses a dedicated authenticated endpoint with capability checks, user-scoped idempotency, and rollback cleanup.
+* Extensible with developer filters for custom meta exclusions, custom database tables, and post-clone hooks.
 * Fully translatable (proper `wp_set_script_translations` integration).
 
 = How it works =
@@ -55,15 +58,15 @@ Supported public post types must be available through the REST API and use the b
 
 = What gets copied? =
 
-Supported core post fields and registered taxonomies are copied, with current editor changes overlaid. The new draft belongs to the current user, has a fresh slug/guid, and does not inherit the source password, dates, status, or author. Sticky state is copied for posts, subject to WordPress's sticky capability. Featured media is reused by ID. Registered `show_in_rest` meta keys are copied after capability and operational-key checks; a site developer can narrow the exact set with the `clone_post_unsaved_changes_allowed_meta_keys` filter. WooCommerce product meta is handled only by WooCommerce's native CRUD adapter. The generic adapter does not directly copy files, attachments, comments, revisions, child records, custom tables, or plugin-owned external data.
+Supported core post fields, registered taxonomies, and non-excluded saved post meta are copied, with current editor changes overlaid. The new draft belongs to the current user, has a fresh slug/guid, and does not inherit the source password, dates, status, or author. Sticky state is copied for posts, subject to WordPress's sticky capability. Featured media is reused by ID. Operational/internal meta keys (such as `_edit_lock`, `_edit_last`, `_wp_old_*`, `_oembed_*`) are excluded automatically, and developers can customize exclusions with `clone_post_unsaved_changes_excluded_meta_keys` (supports `*` wildcards) or narrow to an explicit allowlist with `clone_post_unsaved_changes_allowed_meta_keys`. Unsaved meta changes sent from the editor always remain strictly limited to registered `show_in_rest` keys with capability checks. WooCommerce product meta is handled only by WooCommerce's native CRUD adapter. Meta Box Custom Tables and ACF Custom Database Tables are copied via their native APIs when active, and bespoke custom tables can be registered via the `clone_post_unsaved_changes_custom_tables` filter. The generic adapter does not directly copy files, attachments, comments, revisions, child records, or unregistered custom tables.
 
 = Does it support Elementor or WooCommerce products? =
 
-Elementor 4.2.3 post/page documents use a separate, version-pinned adapter. Save As mirrors Elementor's persistent-setting defaults, captures the current document container settings and element tree without invoking Elementor's `save_builder`/autosave request, writes the frozen data to a new draft through Elementor's document API, verifies the draft status, persisted element/settings payload, and CSS generation, and checks that the source post, meta, and taxonomy relationships did not change. Other Elementor versions/document types fail closed. WooCommerce products use WooCommerce's own CRUD duplicate workflow for saved product data; unsaved product-specific fields and the normal classic product editor are not claimed as supported.
+Elementor 4.2.x post/page documents use a separate, version-gated adapter. Save As mirrors Elementor's persistent-setting defaults, captures the current document container settings and element tree without invoking Elementor's `save_builder`/autosave request, writes the frozen data to a new draft through Elementor's document API, verifies the draft status, persisted element/settings payload, and CSS generation, and checks that the source post, meta, and taxonomy relationships did not change. Other Elementor versions and document types fail closed. WooCommerce products use WooCommerce's own CRUD duplicate workflow for saved product data; unsaved product-specific fields and the normal classic product editor are not claimed as supported.
 
 = I hid both buttons — how do I get them back? =
 
-Open the editor's **⋮ (Options)** menu and choose **Save As**; that item is always available. Uncheck the "Hide" options in the dialog.
+Open the editor's **⋮ (Options)** menu and choose **Save As** (or **⋮ (Options) → Panels** in WordPress 7.2+); that item is always available. Uncheck the "Hide" options in the dialog.
 
 == Development ==
 
@@ -78,6 +81,16 @@ Development happens on GitHub. Bug reports, feature requests, and pull requests 
 3. The Save As action in the post sidebar.
 
 == Changelog ==
+
+= 1.1.0 =
+* Fix double-serialization and backslash loss when copying saved post metadata, preserve uninstantiated serialized PHP objects raw, deduplicate `save_post`-initialized meta, and diff dirty block-editor meta keys so unrelated third-party meta no longer blocks Save As.
+* Copy all non-excluded saved post metadata by default (supporting ACF, Yoast SEO, Rank Math, theme settings, and custom fields) with expanded default exclusions (Divi, Beaver Builder, Breakdance, Jetpack, TranslatePress, Duplicate Post) and `clone_post_unsaved_changes_excluded_meta_keys` (`*` wildcards), while keeping client-supplied unsaved meta strictly REST-allowlisted with schema and capability checks.
+* Add custom-table cloning support: built-in Meta Box Custom Tables, ACF Custom Database Tables, and The Events Calendar v6+ (`tribe_events`) adapters, declarative `clone_post_unsaved_changes_custom_tables` registry with multi-row rollback cleanup, and PHP lifecycle hooks.
+* Add Polylang and WPML language sync (`wpml_set_element_language_details` without sharing source translation groups), `clone_post_unsaved_changes_excluded_taxonomies`, Jetpack Markdown preservation, Simple Custom Post Order support, KSES `rgba()` inline color preservation, and clean excluded `category` clearing.
+* Add "Open new draft in a new tab" with synchronous popup-blocker handling and "Copy link", Command Palette (`Ctrl/⌘ + K`) integration, smart `(Copy 2)` title incrementing (including full-width CJK parentheses), and WordPress User Preferences sync (`core/preferences`).
+* Improve modal accessibility, Enter-key submission, focus management, narrow-viewport toolbar button layout, `quickCopy` retry guards, shortcut handling (including WordPress 7.1 editor-canvas iframe forwarding), and hide Save As on unsupported screens/posts.
+* Improve Elementor 4.2.x adapter styling, new-tab option, frozen-snapshot error feedback, document-switch guards, and rollback cleanup.
+* Add Multisite-aware `uninstall.php` cleanup and refresh translation `.pot` catalog.
 
 = 1.0.3 =
 * Add WordPress 7.1 iframe-editor coverage for Save As, including unsaved title, content, and excerpt changes.
@@ -99,6 +112,9 @@ Development happens on GitHub. Bug reports, feature requests, and pull requests 
 * Initial release.
 
 == Upgrade Notice ==
+
+= 1.1.0 =
+Fixes serialized/backslash meta corruption and dirty-meta blocking, copies non-excluded post meta safely, adds Meta Box/ACF/TEC custom-table cloning, WPML/Polylang sync, Open in New Tab, Command Palette support, Multisite uninstall cleanup, and security/a11y/editor UX hardening.
 
 = 1.0.3 =
 Adds WordPress 7.1 iframe-editor coverage, bounded custom-post-type metadata cloning, Elementor/WooCommerce adapters, safer retries, and clean production packaging.

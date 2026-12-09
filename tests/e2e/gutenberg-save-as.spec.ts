@@ -20,12 +20,13 @@ const preferenceKeys = [
 	'clonePostUnsavedChangesSkipModal',
 	'clonePostUnsavedChangesHideToolbar',
 	'clonePostUnsavedChangesHideSidebar',
+	'clonePostUnsavedChangesOpenInNewTab',
 ];
 
 const editorPath = ( id: string ) =>
 	`/wp-admin/post.php?post=${ encodeURIComponent( id ) }&action=edit`;
 
-async function openEditor( page: Page, id: string ) {
+async function openEditor( page: Page, id: string, resetPrefs = true ) {
 	await page.goto( editorPath( id ), { waitUntil: 'domcontentloaded' } );
 	const welcomeGuide = page
 		.getByRole( 'dialog' )
@@ -37,6 +38,22 @@ async function openEditor( page: Page, id: string ) {
 		if ( await closeButton.count() ) {
 			await closeButton.click();
 		}
+	}
+	if ( resetPrefs ) {
+		await page.waitForFunction( () =>
+			Boolean(
+				(
+					window as Window & {
+						wp?: {
+							data?: {
+								dispatch?: ( store: string ) => unknown;
+							};
+						};
+					}
+				 ).wp?.data?.dispatch?.( 'core/preferences' )
+			)
+		);
+		await resetWpPreferences( page );
 	}
 	await expect(
 		page.getByRole( 'button', { name: 'Save As' } ).first()
@@ -112,6 +129,31 @@ async function clearPreferences( page: Page ) {
 			window.localStorage.removeItem( key );
 		}
 	}, preferenceKeys );
+}
+
+async function resetWpPreferences( page: Page ) {
+	await page.evaluate( () => {
+		const wpWindow = window as Window & {
+			wp?: {
+				data?: {
+					dispatch?: ( store: string ) => {
+						set?: (
+							scope: string,
+							name: string,
+							value: unknown
+						) => void;
+					};
+				};
+			};
+		};
+		const prefs = wpWindow.wp?.data?.dispatch?.( 'core/preferences' );
+		if ( prefs?.set ) {
+			prefs.set( 'clone-post-unsaved-changes', 'skipModal', false );
+			prefs.set( 'clone-post-unsaved-changes', 'hideToolbar', false );
+			prefs.set( 'clone-post-unsaved-changes', 'hideSidebar', true );
+			prefs.set( 'clone-post-unsaved-changes', 'openInNewTab', false );
+		}
+	} );
 }
 
 function endpointRequest( page: Page ) {
@@ -248,14 +290,13 @@ test.describe( 'Gutenberg Save As contract', () => {
 
 		const excerpt = page
 			.locator(
-				'textarea.editor-post-excerpt__textarea, textarea[id^="inspector-textarea-control"]'
+				'textarea.editor-post-excerpt__textarea, textarea[id^="inspector-textarea-control"], .components-popover textarea, [role="dialog"] textarea'
 			)
 			.first();
 		if ( ! ( await excerpt.count() ) ) {
 			const editExcerpt = page
 				.getByRole( 'button', {
-					name: 'Edit excerpt',
-					exact: true,
+					name: /^Edit excerpt$/i,
 				} )
 				.first();
 			if (
@@ -272,6 +313,9 @@ test.describe( 'Gutenberg Save As contract', () => {
 					.locator(
 						'button[role="tab"][data-tab-id="edit-post/document"]'
 					)
+					.or(
+						page.getByRole( 'tab', { name: 'Post', exact: true } )
+					)
 					.first();
 				if ( ! ( await postTab.isVisible() ) ) {
 					await settings.click( { force: true } );
@@ -283,8 +327,7 @@ test.describe( 'Gutenberg Save As contract', () => {
 				await page.waitForTimeout( 300 );
 				const editExcerptAfterSettings = page
 					.getByRole( 'button', {
-						name: 'Edit excerpt',
-						exact: true,
+						name: /^Edit excerpt$/i,
 					} )
 					.first();
 				await expect( editExcerptAfterSettings ).toBeVisible();
@@ -383,23 +426,105 @@ test.describe( 'Gutenberg Save As contract', () => {
 		await expect( options ).toBeVisible();
 		await options.click();
 		const menuItem = page.getByRole( 'menuitem', { name: 'Save As' } );
+		const panelsSubmenu = page.getByRole( 'menuitem', {
+			name: /^Panels$/i,
+		} );
+		await expect( menuItem.or( panelsSubmenu ).first() ).toBeVisible();
+		if ( ! ( await menuItem.isVisible() ) ) {
+			await panelsSubmenu.first().hover();
+			try {
+				await menuItem.waitFor( { state: 'visible', timeout: 1_500 } );
+			} catch {
+				await panelsSubmenu.first().click();
+			}
+		}
 		await expect( menuItem ).toBeVisible();
 		await menuItem.click();
 		await expect(
 			page.getByRole( 'dialog', { name: 'Save As' } )
 		).toBeVisible();
+		await resetWpPreferences( page );
+	} );
+
+	test( 'pressing Enter in the title field submits the Save As modal', async ( {
+		page,
+	} ) => {
+		const testSourceId = await ensureSourcePost( page );
+		await openEditor( page, testSourceId );
+		await resetWpPreferences( page );
+
+		await page.getByRole( 'button', { name: 'Save As' } ).first().click();
+		const dialog = page.getByRole( 'dialog', { name: 'Save As' } );
+		await expect( dialog ).toBeVisible();
+
+		const titleInput = dialog.getByLabel( 'Title for the copy' );
+		await expect( titleInput ).toBeFocused();
+		await titleInput.fill( `Enter submit copy ${ Date.now() }` );
+
+		const requestPromise = endpointRequest( page );
+		await titleInput.press( 'Enter' );
+		await requestPromise;
+
+		await page.waitForURL( ( url ) => {
+			return (
+				/\/wp-admin\/post\.php$/.test( url.pathname ) &&
+				url.searchParams.get( 'action' ) === 'edit' &&
+				url.searchParams.get( 'post' ) !== testSourceId
+			);
+		} );
+	} );
+
+	test( 'open in new tab keeps the original editor open and exposes an Open draft link', async ( {
+		page,
+	} ) => {
+		const testSourceId = await ensureSourcePost( page );
+		await openEditor( page, testSourceId );
+		await resetWpPreferences( page );
+		const originalURL = page.url();
+
+		await page.getByRole( 'button', { name: 'Save As' } ).first().click();
+		const dialog = page.getByRole( 'dialog', { name: 'Save As' } );
+		await expect( dialog ).toBeVisible();
+		await dialog.getByLabel( 'Open new draft in a new tab' ).check();
+
+		const requestPromise = endpointRequest( page );
+		await dialog.getByRole( 'button', { name: 'Create draft' } ).click();
+		await requestPromise;
+
+		await expect(
+			dialog.getByRole( 'link', { name: 'Open draft' } )
+		).toBeVisible();
+		await expect( page ).toHaveURL( originalURL );
+		await dialog
+			.getByRole( 'button', { name: 'Close', exact: true } )
+			.last()
+			.click();
+		await expect( dialog ).toHaveCount( 0 );
+		await resetWpPreferences( page );
 	} );
 
 	test( 'skip-modal preference still sends one request and follows the server redirect', async ( {
 		page,
 	} ) => {
-		await page.addInitScript( () => {
-			window.localStorage.setItem(
-				'clonePostUnsavedChangesSkipModal',
-				'1'
-			);
-		} );
 		await openEditor( page, await ensureSourcePost( page ) );
+		await page.evaluate( () => {
+			const wpWindow = window as Window & {
+				wp?: {
+					data?: {
+						dispatch?: ( store: string ) => {
+							set?: (
+								scope: string,
+								name: string,
+								value: unknown
+							) => void;
+						};
+					};
+				};
+			};
+			wpWindow.wp?.data
+				?.dispatch?.( 'core/preferences' )
+				?.set?.( 'clone-post-unsaved-changes', 'skipModal', true );
+		} );
 
 		const requestPromise = endpointRequest( page );
 		await page.getByRole( 'button', { name: 'Save As' } ).first().click();
@@ -415,5 +540,80 @@ test.describe( 'Gutenberg Save As contract', () => {
 					( generatedSourceId || sourceId ),
 			{ timeout: 15_000 }
 		);
+	} );
+
+	test( 'smart copy title increments an existing (Copy) suffix in the modal', async ( {
+		page,
+	} ) => {
+		const testSourceId = await ensureSourcePost( page );
+		await openEditor( page, testSourceId );
+
+		const canvas = page.frameLocator( 'iframe[name="editor-canvas"]' );
+		const titleInput = ( await canvas
+			.locator( '.editor-post-title__input, [aria-label="Add title"]' )
+			.count() )
+			? canvas
+					.locator(
+						'.editor-post-title__input, [aria-label="Add title"]'
+					)
+					.first()
+			: page
+					.locator(
+						'.editor-post-title__input, [aria-label="Add title"]'
+					)
+					.first();
+		await expect( titleInput ).toBeVisible();
+		await titleInput.fill( 'Smart Prefill Post (Copy)' );
+
+		await page.getByRole( 'button', { name: 'Save As' } ).first().click();
+		const dialog = page.getByRole( 'dialog', { name: 'Save As' } );
+		await expect( dialog ).toBeVisible();
+		await expect( dialog.getByLabel( 'Title for the copy' ) ).toHaveValue(
+			'Smart Prefill Post (Copy 2)'
+		);
+		await dialog.getByRole( 'button', { name: 'Close' } ).click();
+	} );
+
+	test( 'keyboard shortcut opens the Save As modal', async ( { page } ) => {
+		const testSourceId = await ensureSourcePost( page );
+		await openEditor( page, testSourceId );
+
+		const isMac = await page.evaluate( () =>
+			/mac|ipod|iphone|ipad/i.test( navigator.platform )
+		);
+		await page.keyboard.press(
+			isMac ? 'Meta+Alt+KeyS' : 'Control+Alt+KeyS'
+		);
+
+		const dialog = page.getByRole( 'dialog', { name: 'Save As' } );
+		await expect( dialog ).toBeVisible();
+		await dialog.getByRole( 'button', { name: 'Close' } ).click();
+	} );
+
+	test( 'Command Palette registers the Save As command', async ( {
+		page,
+	} ) => {
+		const testSourceId = await ensureSourcePost( page );
+		await openEditor( page, testSourceId );
+
+		const registered = await page.evaluate( () => {
+			const wpWindow = window as Window & {
+				wp?: {
+					data?: {
+						select?: ( store: string ) => {
+							getCommands?: () => Array< { name?: string } >;
+						};
+					};
+				};
+			};
+			const cmds =
+				wpWindow.wp?.data
+					?.select?.( 'core/commands' )
+					?.getCommands?.() || [];
+			return cmds.some(
+				( cmd ) => cmd.name === 'clone-post-unsaved-changes/save-as'
+			);
+		} );
+		expect( registered ).toBe( true );
 	} );
 } );

@@ -1,7 +1,7 @@
 # Files and directories excluded when deploying to the WordPress.org SVN
 # repository (e.g. the 10up/action-wordpress-plugin-deploy GitHub Action).
-# The deploy keeps: the main PHP file, readme.txt, build/, assets/, includes/,
-# languages/, and LICENSE.
+# The deploy keeps: the main PHP file, uninstall.php, readme.txt, build/, assets/,
+# includes/, languages/, and LICENSE.
 #
 # NOTE: `wp-scripts plugin-zip` does NOT read this file — it uses the `files`
 # field in package.json or its own best-practices glob (build/, readme.*,
@@ -12,7 +12,9 @@
 /.github
 /.wordpress-org
 /node_modules
+/playwright-report
 /src
+/test-results
 /tests
 /tmp
 
@@ -34,4 +36,5 @@
 /package.json
 /pnpm-lock.yaml
 /package-lock.json
-/save-as-draft.zip
+/*.zip
+/.wp-env-port

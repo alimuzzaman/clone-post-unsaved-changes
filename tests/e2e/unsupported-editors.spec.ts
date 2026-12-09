@@ -1,8 +1,18 @@
 /* eslint-disable import/no-unresolved -- Playwright is supplied by the disposable E2E runner. */
+import fs from 'node:fs';
+import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 
-const baseURL = process.env.WP_BASE_URL;
+const sandboxDescriptorPath = path.resolve( '.wp-env-port' );
+const sandboxDescriptor = fs.existsSync( sandboxDescriptorPath )
+	? ( JSON.parse( fs.readFileSync( sandboxDescriptorPath, 'utf8' ) ) as {
+			baseUrl?: string;
+			loginUrl?: string;
+	  } )
+	: undefined;
+const baseURL = process.env.WP_BASE_URL || sandboxDescriptor?.baseUrl;
 const storageState = process.env.WP_STORAGE_STATE;
+const loginURL = process.env.WP_LOGIN_URL || sandboxDescriptor?.loginUrl;
 
 const requestId = () => {
 	if ( typeof globalThis.crypto?.randomUUID === 'function' ) {
@@ -24,6 +34,21 @@ const requestId = () => {
 const editorPath = ( id: string ) =>
 	`/wp-admin/post.php?post=${ encodeURIComponent( id ) }&action=edit`;
 
+async function authenticate( page: Page ) {
+	if ( storageState ) {
+		return;
+	}
+	if ( ! loginURL ) {
+		test.skip(
+			true,
+			'Set WP_STORAGE_STATE or WP_LOGIN_URL (or provide .wp-env-port) for an authenticated fixture.'
+		);
+	}
+	await page.goto( loginURL as string, { waitUntil: 'domcontentloaded' } );
+	await page.goto( '/wp-admin/', { waitUntil: 'domcontentloaded' } );
+	await expect( page.locator( '#wpadminbar' ) ).toBeVisible();
+}
+
 async function wpRestNonce( page: Page ) {
 	return page.evaluate( () => {
 		const settings = (
@@ -39,7 +64,7 @@ async function assertGenericCloneBlocked(
 	page: Page,
 	sourceId: string,
 	label: string,
-	expectedCode: string
+	expectedCodes: string[]
 ) {
 	await page.goto( editorPath( sourceId ), {
 		waitUntil: 'domcontentloaded',
@@ -70,31 +95,30 @@ async function assertGenericCloneBlocked(
 		400
 	);
 	const body = await response.json();
-	expect( body.code ).toBe( expectedCode );
+	expect( expectedCodes ).toContain( body.code );
 }
 
 test.describe( 'Explicitly unsupported generic-editor boundaries', () => {
-	test( 'WooCommerce products stay out of the generic clone endpoint', async ( {
+	test( 'WooCommerce products stay out of the generic block-editor clone path', async ( {
 		page,
 	} ) => {
 		test.info().annotations.push( {
 			type: 'blocked',
 			description:
-				'Woo product/variation cloning requires Woo native CRUD and a separate pinned adapter; this generic Gutenberg contract must reject it.',
+				'WooCommerce products use the native CRUD adapter only when edited in a block-editor context; classic Woo products return unsupported_editor and product variations return woocommerce_unsupported.',
 		} );
 		const sourceId = process.env.CLONE_CONTRACT_WOO_SOURCE_ID;
-		if ( ! baseURL || ! storageState || ! sourceId ) {
+		if ( ! baseURL || ( ! storageState && ! loginURL ) || ! sourceId ) {
 			test.skip(
 				true,
 				'Blocked expectation: provide an authenticated Woo fixture ID to exercise the direct rejection.'
 			);
 		}
-		await assertGenericCloneBlocked(
-			page,
-			sourceId as string,
-			'woo',
-			'clone_post_unsaved_changes_woocommerce_unsupported'
-		);
+		await authenticate( page );
+		await assertGenericCloneBlocked( page, sourceId as string, 'woo', [
+			'clone_post_unsaved_changes_unsupported_editor',
+			'clone_post_unsaved_changes_woocommerce_unsupported',
+		] );
 	} );
 
 	test( 'Elementor documents stay out of the generic clone endpoint', async ( {
@@ -103,20 +127,21 @@ test.describe( 'Explicitly unsupported generic-editor boundaries', () => {
 		test.info().annotations.push( {
 			type: 'blocked',
 			description:
-				'Elementor needs a version-pinned document/CSS adapter; generic Gutenberg cloning must reject Elementor-owned documents.',
+				'Elementor documents require the version-pinned Elementor 4.2.x adapter and must be rejected when invoked with editor=block.',
 		} );
 		const sourceId = process.env.CLONE_CONTRACT_ELEMENTOR_SOURCE_ID;
-		if ( ! baseURL || ! storageState || ! sourceId ) {
+		if ( ! baseURL || ( ! storageState && ! loginURL ) || ! sourceId ) {
 			test.skip(
 				true,
 				'Blocked expectation: provide an authenticated Elementor document fixture ID to exercise the direct rejection.'
 			);
 		}
+		await authenticate( page );
 		await assertGenericCloneBlocked(
 			page,
 			sourceId as string,
 			'elementor',
-			'clone_post_unsaved_changes_elementor_unsupported'
+			[ 'clone_post_unsaved_changes_elementor_unsupported' ]
 		);
 	} );
 } );

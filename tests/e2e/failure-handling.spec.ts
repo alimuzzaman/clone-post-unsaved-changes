@@ -68,6 +68,62 @@ async function ensureSourcePost( page: Page ) {
 	return generatedSourceId;
 }
 
+async function resetWpPreferences( page: Page ) {
+	await page.evaluate( () => {
+		const wpWindow = window as Window & {
+			wp?: {
+				data?: {
+					dispatch?: ( store: string ) => {
+						set?: (
+							scope: string,
+							name: string,
+							value: unknown
+						) => void;
+					};
+				};
+			};
+		};
+		const prefs = wpWindow.wp?.data?.dispatch?.( 'core/preferences' );
+		if ( prefs?.set ) {
+			prefs.set( 'clone-post-unsaved-changes', 'skipModal', false );
+			prefs.set( 'clone-post-unsaved-changes', 'hideToolbar', false );
+			prefs.set( 'clone-post-unsaved-changes', 'hideSidebar', true );
+			prefs.set( 'clone-post-unsaved-changes', 'openInNewTab', false );
+		}
+	} );
+}
+
+async function openFailureEditor( page: Page, id: string ) {
+	await page.goto( editorPath( id ), {
+		waitUntil: 'domcontentloaded',
+	} );
+	const welcomeGuide = page
+		.getByRole( 'dialog' )
+		.filter( { hasText: 'Welcome to the editor' } );
+	if ( await welcomeGuide.count() ) {
+		const closeButton = welcomeGuide.getByRole( 'button', {
+			name: 'Close',
+		} );
+		if ( await closeButton.count() ) {
+			await closeButton.click();
+		}
+	}
+	await page.waitForFunction( () =>
+		Boolean(
+			(
+				window as Window & {
+					wp?: {
+						data?: {
+							dispatch?: ( store: string ) => unknown;
+						};
+					};
+				}
+			 ).wp?.data?.dispatch?.( 'core/preferences' )
+		)
+	);
+	await resetWpPreferences( page );
+}
+
 test.describe( 'Save As failure and cleanup UX', () => {
 	test.beforeEach( async ( { page } ) => {
 		if ( ! baseURL ) {
@@ -79,6 +135,15 @@ test.describe( 'Save As failure and cleanup UX', () => {
 		await page.addInitScript( () => {
 			window.localStorage.removeItem(
 				'clonePostUnsavedChangesSkipModal'
+			);
+			window.localStorage.removeItem(
+				'clonePostUnsavedChangesHideToolbar'
+			);
+			window.localStorage.removeItem(
+				'clonePostUnsavedChangesHideSidebar'
+			);
+			window.localStorage.removeItem(
+				'clonePostUnsavedChangesOpenInNewTab'
 			);
 		} );
 		await authenticate( page );
@@ -103,20 +168,7 @@ test.describe( 'Save As failure and cleanup UX', () => {
 			}
 		);
 
-		await page.goto( editorPath( await ensureSourcePost( page ) ), {
-			waitUntil: 'domcontentloaded',
-		} );
-		const welcomeGuide = page
-			.getByRole( 'dialog' )
-			.filter( { hasText: 'Welcome to the editor' } );
-		if ( await welcomeGuide.count() ) {
-			const closeButton = welcomeGuide.getByRole( 'button', {
-				name: 'Close',
-			} );
-			if ( await closeButton.count() ) {
-				await closeButton.click();
-			}
-		}
+		await openFailureEditor( page, await ensureSourcePost( page ) );
 		const originalURL = page.url();
 		await page.getByRole( 'button', { name: 'Save As' } ).first().click();
 		const dialog = page.getByRole( 'dialog', { name: 'Save As' } );
@@ -165,20 +217,7 @@ test.describe( 'Save As failure and cleanup UX', () => {
 			}
 		);
 
-		await page.goto( editorPath( await ensureSourcePost( page ) ), {
-			waitUntil: 'domcontentloaded',
-		} );
-		const welcomeGuide = page
-			.getByRole( 'dialog' )
-			.filter( { hasText: 'Welcome to the editor' } );
-		if ( await welcomeGuide.count() ) {
-			const closeButton = welcomeGuide.getByRole( 'button', {
-				name: 'Close',
-			} );
-			if ( await closeButton.count() ) {
-				await closeButton.click();
-			}
-		}
+		await openFailureEditor( page, await ensureSourcePost( page ) );
 		await page.getByRole( 'button', { name: 'Save As' } ).first().click();
 		const dialog = page.getByRole( 'dialog', { name: 'Save As' } );
 		await expect( dialog ).toBeVisible();

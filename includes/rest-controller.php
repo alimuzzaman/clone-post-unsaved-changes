@@ -28,8 +28,56 @@ function clone_post_unsaved_changes_register_rest_routes() {
 			'methods'             => WP_REST_Server::CREATABLE,
 			'callback'            => 'clone_post_unsaved_changes_create_draft',
 			'permission_callback' => 'clone_post_unsaved_changes_can_create_draft',
+			'args'                => array(
+				'source_id'  => array(
+					'description' => __( 'Source post ID to clone.', 'clone-post-unsaved-changes' ),
+					'type'        => 'integer',
+					'required'    => true,
+				),
+				'request_id' => array(
+					'description' => __( 'Client-generated UUID v1-v5 for idempotent retries.', 'clone-post-unsaved-changes' ),
+					'type'        => 'string',
+					'required'    => true,
+				),
+				'copy_title' => array(
+					'description' => __( 'Title for the newly created draft.', 'clone-post-unsaved-changes' ),
+					'type'        => 'string',
+					'required'    => true,
+				),
+				'editor'     => array(
+					'description' => __( 'Editor adapter identifier.', 'clone-post-unsaved-changes' ),
+					'type'        => 'string',
+					'required'    => true,
+					'enum'        => array( 'block', 'elementor' ),
+				),
+				'edited'     => array(
+					'description'       => __( 'Constrained unsaved editor state overlay.', 'clone-post-unsaved-changes' ),
+					'required'          => true,
+					'validate_callback' => static function ( $value ) {
+						return is_array( $value );
+					},
+				),
+			),
 		)
 	);
+}
+
+/**
+ * Extract request parameters consistently across JSON and form/REST-dispatched calls.
+ *
+ * `WP_REST_Request::get_json_params()` returns an empty array (not null) when
+ * no raw JSON body was supplied, so fall back to `get_params()` whenever empty.
+ *
+ * @param WP_REST_Request $request Request object.
+ * @return array<string, mixed>
+ */
+function clone_post_unsaved_changes_request_params( WP_REST_Request $request ) {
+	$json_params = $request->get_json_params();
+	if ( is_array( $json_params ) && ! empty( $json_params ) ) {
+		return $json_params;
+	}
+	$params = $request->get_params();
+	return is_array( $params ) ? $params : array();
 }
 
 /**
@@ -39,9 +87,17 @@ function clone_post_unsaved_changes_register_rest_routes() {
  * @return true|WP_Error
  */
 function clone_post_unsaved_changes_can_create_draft( WP_REST_Request $request ) {
-	$source_id = absint( $request->get_param( 'source_id' ) );
-	$source    = get_post( $source_id );
+	$params    = clone_post_unsaved_changes_request_params( $request );
+	$source_id = isset( $params['source_id'] ) ? absint( $params['source_id'] ) : 0;
+	if ( ! $source_id ) {
+		return new WP_Error(
+			'clone_post_unsaved_changes_forbidden_source',
+			__( 'You cannot copy this post.', 'clone-post-unsaved-changes' ),
+			array( 'status' => rest_authorization_required_code() )
+		);
+	}
 
+	$source = get_post( $source_id );
 	if ( ! $source || ! current_user_can( 'edit_post', $source_id ) ) {
 		return new WP_Error(
 			'clone_post_unsaved_changes_forbidden_source',
@@ -51,9 +107,17 @@ function clone_post_unsaved_changes_can_create_draft( WP_REST_Request $request )
 	}
 
 	$post_type = get_post_type_object( $source->post_type );
-	$cap       = $post_type && ! empty( $post_type->cap->create_posts )
+	if ( ! $post_type ) {
+		return new WP_Error(
+			'clone_post_unsaved_changes_forbidden_target',
+			__( 'You cannot create a draft of this post type.', 'clone-post-unsaved-changes' ),
+			array( 'status' => rest_authorization_required_code() )
+		);
+	}
+
+	$cap = ! empty( $post_type->cap->create_posts )
 		? $post_type->cap->create_posts
-		: ( $post_type ? $post_type->cap->edit_posts : 'edit_posts' );
+		: $post_type->cap->edit_posts;
 
 	if ( ! current_user_can( $cap ) ) {
 		return new WP_Error(
@@ -73,8 +137,7 @@ function clone_post_unsaved_changes_can_create_draft( WP_REST_Request $request )
  * @return WP_REST_Response|WP_Error
  */
 function clone_post_unsaved_changes_create_draft( WP_REST_Request $request ) {
-	$params = $request->get_json_params();
-	$params = is_array( $params ) ? $params : $request->get_params();
+	$params = clone_post_unsaved_changes_request_params( $request );
 	$valid  = clone_post_unsaved_changes_validate_request( $params );
 
 	if ( is_wp_error( $valid ) ) {
@@ -101,35 +164,52 @@ function clone_post_unsaved_changes_create_draft( WP_REST_Request $request ) {
 		}
 	}
 
-	$canonical = clone_post_unsaved_changes_canonicalize(
+	$canonical         = clone_post_unsaved_changes_canonicalize(
 		array(
+			'user_id'    => get_current_user_id(),
 			'source_id'  => $valid['source_id'],
 			'copy_title' => $valid['copy_title'],
 			'editor'     => $valid['editor'],
 			'edited'     => $valid['edited'],
 		)
 	);
-	$hash      = hash( 'sha256', wp_json_encode( $canonical ) );
-	$option    = 'clone_post_unsaved_changes_' . md5( $valid['request_id'] );
-	$existing  = get_option( $option, false );
-	$expires_at = time() + DAY_IN_SECONDS;
+	$encoded_canonical = wp_json_encode( $canonical );
+	if ( false === $encoded_canonical ) {
+		return new WP_Error(
+			'clone_post_unsaved_changes_invalid_request',
+			__( 'The Save As request could not be encoded safely.', 'clone-post-unsaved-changes' ),
+			array( 'status' => 400 )
+		);
+	}
+
+	$hash                = hash( 'sha256', $encoded_canonical );
+	$option              = 'clone_post_unsaved_changes_' . md5( get_current_user_id() . ':' . $valid['request_id'] );
+	$existing            = get_option( $option, false );
+	$in_progress_expires = time() + ( 5 * MINUTE_IN_SECONDS );
+	$expires_at          = time() + DAY_IN_SECONDS;
 
 	if ( false !== $existing ) {
 		if ( clone_post_unsaved_changes_idempotency_is_expired( $existing ) ) {
-			delete_option( $option );
-			$existing = false;
+			clone_post_unsaved_changes_delete_expired_idempotency_option( $option, $existing );
 		} else {
 			return clone_post_unsaved_changes_existing_request_response( $existing, $hash );
 		}
 	}
 
+	$reservation = array(
+		'hash'       => $hash,
+		'target_id'  => 0,
+		'expires_at' => $in_progress_expires,
+	);
+
 	// add_option is atomic, which prevents two simultaneous requests with the
-	// same idempotency key from creating two drafts.
-	if ( ! add_option( $option, array( 'hash' => $hash, 'target_id' => 0, 'expires_at' => $expires_at ), '', 'no' ) ) {
+	// same idempotency key from creating two drafts. A bounded reservation TTL
+	// ensures an interrupted PHP process cannot lock retries for 24 hours.
+	if ( ! add_option( $option, $reservation, '', false ) ) {
 		$existing = get_option( $option, false );
 		if ( clone_post_unsaved_changes_idempotency_is_expired( $existing ) ) {
-			delete_option( $option );
-			if ( ! add_option( $option, array( 'hash' => $hash, 'target_id' => 0, 'expires_at' => $expires_at ), '', 'no' ) ) {
+			clone_post_unsaved_changes_delete_expired_idempotency_option( $option, $existing );
+			if ( ! add_option( $option, $reservation, '', false ) ) {
 				return clone_post_unsaved_changes_existing_request_response( get_option( $option, false ), $hash );
 			}
 		} else {
@@ -144,26 +224,53 @@ function clone_post_unsaved_changes_create_draft( WP_REST_Request $request ) {
 		? clone_post_unsaved_changes_insert_woocommerce_draft( $source, $valid )
 		: clone_post_unsaved_changes_insert_draft( $source, $valid );
 	if ( is_wp_error( $target_id ) ) {
-		delete_option( $option );
+		clone_post_unsaved_changes_release_idempotency( $option );
 		return $target_id;
 	}
 
-	if ( 'elementor' === $valid['editor'] ) {
-		$elementor = clone_post_unsaved_changes_clone_elementor_document( $source, $target_id, $valid['edited']['elementor'] );
-		if ( is_wp_error( $elementor ) ) {
-			wp_delete_post( $target_id, true );
-			delete_option( $option );
-			return $elementor;
+	try {
+		if ( 'elementor' === $valid['editor'] ) {
+			$elementor = clone_post_unsaved_changes_clone_elementor_document( $source, $target_id, $valid['edited']['elementor'] );
+			if ( is_wp_error( $elementor ) ) {
+				clone_post_unsaved_changes_rollback_draft( $target_id, $adapter );
+				clone_post_unsaved_changes_release_idempotency( $option );
+				return $elementor;
+			}
 		}
+
+		$custom_data = clone_post_unsaved_changes_clone_custom_data( $target_id, $source, $valid, $adapter );
+		if ( is_wp_error( $custom_data ) ) {
+			clone_post_unsaved_changes_rollback_draft( $target_id, $adapter );
+			clone_post_unsaved_changes_release_idempotency( $option );
+			return $custom_data;
+		}
+	} catch ( Throwable $exception ) {
+		clone_post_unsaved_changes_rollback_draft( $target_id, $adapter );
+		clone_post_unsaved_changes_release_idempotency( $option );
+		return new WP_Error(
+			'clone_post_unsaved_changes_adapter_failed',
+			__( 'Save As failed while copying extended post data.', 'clone-post-unsaved-changes' ),
+			array( 'status' => 500 )
+		);
 	}
+
+	/**
+	 * Fires after a draft copy has been fully populated and verified.
+	 *
+	 * @param int                  $target_id New draft post ID.
+	 * @param WP_Post              $source    Source post object.
+	 * @param array<string, mixed> $valid     Validated REST request data.
+	 * @param string               $adapter   Active adapter ('core', 'woocommerce', 'elementor').
+	 */
+	do_action( 'clone_post_unsaved_changes_after_clone', $target_id, $source, $valid, $adapter );
 
 	update_option(
 		$option,
 		array(
-			'hash'      => $hash,
-			'target_id' => $target_id,
-			'editor'    => $valid['editor'],
-			'adapter'   => $adapter,
+			'hash'       => $hash,
+			'target_id'  => $target_id,
+			'editor'     => $valid['editor'],
+			'adapter'    => $adapter,
 			'expires_at' => $expires_at,
 		),
 		false
@@ -178,6 +285,53 @@ function clone_post_unsaved_changes_create_draft( WP_REST_Request $request ) {
 		),
 		201
 	);
+}
+
+/**
+ * Release an idempotency reservation and clear its expiration cron hook.
+ *
+ * @param string $option Option name.
+ * @return void
+ */
+function clone_post_unsaved_changes_release_idempotency( $option ) {
+	delete_option( $option );
+	if ( function_exists( 'wp_clear_scheduled_hook' ) ) {
+		wp_clear_scheduled_hook( 'clone_post_unsaved_changes_expire_idempotency', array( $option ) );
+	}
+}
+
+/**
+ * Atomically delete an expired idempotency option only if its stored value
+ * still matches the expired record we observed (avoiding TOCTOU deletion of a
+ * concurrent request's fresh reservation).
+ *
+ * @param string $option          Option name.
+ * @param mixed  $expected_record Observed expired value.
+ * @return void
+ */
+function clone_post_unsaved_changes_delete_expired_idempotency_option( $option, $expected_record ) {
+	global $wpdb;
+
+	if ( isset( $wpdb->options ) && method_exists( $wpdb, 'delete' ) ) {
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Compare-and-delete prevents concurrent TOCTOU lock deletion.
+		$deleted = $wpdb->delete(
+			$wpdb->options,
+			array(
+				'option_name'  => $option,
+				'option_value' => maybe_serialize( $expected_record ),
+			),
+			array( '%s', '%s' )
+		);
+		if ( $deleted && function_exists( 'wp_cache_delete' ) ) {
+			wp_cache_delete( $option, 'options' );
+		}
+		if ( function_exists( 'wp_clear_scheduled_hook' ) ) {
+			wp_clear_scheduled_hook( 'clone_post_unsaved_changes_expire_idempotency', array( $option ) );
+		}
+		return;
+	}
+
+	clone_post_unsaved_changes_release_idempotency( $option );
 }
 
 /**
@@ -244,6 +398,24 @@ function clone_post_unsaved_changes_validate_request( $params ) {
 		}
 	}
 
+	foreach ( array( 'title', 'content', 'excerpt', 'format', 'template' ) as $string_field ) {
+		if ( array_key_exists( $string_field, $edited ) && ! is_string( $edited[ $string_field ] ) ) {
+			return new WP_Error( 'clone_post_unsaved_changes_invalid_request', __( 'The Save As request contains an invalid text field.', 'clone-post-unsaved-changes' ), array( 'status' => 400 ) );
+		}
+	}
+	foreach ( array( 'comment_status', 'ping_status' ) as $status_field ) {
+		if ( array_key_exists( $status_field, $edited ) && ( ! is_string( $edited[ $status_field ] ) || ! in_array( $edited[ $status_field ], array( 'open', 'closed' ), true ) ) ) {
+			return new WP_Error( 'clone_post_unsaved_changes_invalid_request', __( 'The Save As request contains an invalid discussion setting.', 'clone-post-unsaved-changes' ), array( 'status' => 400 ) );
+		}
+	}
+	foreach ( array( 'featured_media', 'parent' ) as $uint_field ) {
+		if ( array_key_exists( $uint_field, $edited ) && ! clone_post_unsaved_changes_is_int_like( $edited[ $uint_field ], false ) ) {
+			return new WP_Error( 'clone_post_unsaved_changes_invalid_request', __( 'The Save As request contains an invalid numeric field.', 'clone-post-unsaved-changes' ), array( 'status' => 400 ) );
+		}
+	}
+	if ( array_key_exists( 'menu_order', $edited ) && ! clone_post_unsaved_changes_is_int_like( $edited['menu_order'], true ) ) {
+		return new WP_Error( 'clone_post_unsaved_changes_invalid_request', __( 'The Save As request contains an invalid menu order.', 'clone-post-unsaved-changes' ), array( 'status' => 400 ) );
+	}
 	if ( isset( $edited['taxonomies'] ) && ! is_array( $edited['taxonomies'] ) ) {
 		return new WP_Error( 'clone_post_unsaved_changes_invalid_request', __( 'The taxonomy changes are invalid.', 'clone-post-unsaved-changes' ), array( 'status' => 400 ) );
 	}
@@ -269,6 +441,24 @@ function clone_post_unsaved_changes_validate_request( $params ) {
 }
 
 /**
+ * Check whether a value is an integer (or base-10 integer string).
+ *
+ * @param mixed $value        Candidate value.
+ * @param bool  $allow_signed Whether negative values are allowed.
+ * @return bool
+ */
+function clone_post_unsaved_changes_is_int_like( $value, $allow_signed = false ) {
+	if ( is_int( $value ) ) {
+		return $allow_signed || 0 <= $value;
+	}
+	if ( is_string( $value ) && '' !== $value ) {
+		$pattern = $allow_signed ? '/^-?\d+$/' : '/^\d+$/';
+		return 1 === preg_match( $pattern, $value );
+	}
+	return false;
+}
+
+/**
  * Validate the frozen Elementor document snapshot accepted by the pinned adapter.
  *
  * @param mixed $payload Elementor data captured from the current editor.
@@ -280,11 +470,11 @@ function clone_post_unsaved_changes_validate_elementor_payload( $payload ) {
 	}
 
 	$element_keys = array_keys( $payload['elements'] );
-	if ( ! empty( $element_keys ) && $element_keys !== range( 0, count( $element_keys ) - 1 ) ) {
+	if ( ! empty( $element_keys ) && range( 0, count( $element_keys ) - 1 ) !== $element_keys ) {
 		return new WP_Error( 'clone_post_unsaved_changes_invalid_elementor_payload', __( 'The Elementor element snapshot is invalid.', 'clone-post-unsaved-changes' ), array( 'status' => 400 ) );
 	}
 	$setting_keys = array_keys( $payload['settings'] );
-	if ( ! empty( $setting_keys ) && $setting_keys === range( 0, count( $setting_keys ) - 1 ) ) {
+	if ( ! empty( $setting_keys ) && range( 0, count( $setting_keys ) - 1 ) === $setting_keys ) {
 		return new WP_Error( 'clone_post_unsaved_changes_invalid_elementor_payload', __( 'The Elementor settings snapshot is invalid.', 'clone-post-unsaved-changes' ), array( 'status' => 400 ) );
 	}
 
@@ -333,7 +523,26 @@ function clone_post_unsaved_changes_elementor_payload_depth_is_safe( $value, $de
  * @return true|WP_Error
  */
 function clone_post_unsaved_changes_validate_source( $source, $type, $editor ) {
-	if ( ! $type || ! $type->public || ! $type->show_in_rest ) {
+	if ( ! $type || ! $type->show_in_rest ) {
+		return new WP_Error( 'clone_post_unsaved_changes_unsupported_post_type', __( 'This post type is not supported by Save As.', 'clone-post-unsaved-changes' ), array( 'status' => 400 ) );
+	}
+	/**
+	 * Optionally restrict or explicitly allow REST-enabled post types for Save As.
+	 *
+	 * Return an array of post-type slugs to replace the default `public` check,
+	 * or return null to use the default rule (`$type->public && $type->show_in_rest`).
+	 * Security boundaries (attachments, revisions, autosaves, trashed posts,
+	 * product variations) remain enforced regardless.
+	 *
+	 * @param string[]|null $supported_post_types Explicit post-type list or null.
+	 * @param WP_Post       $source               Source post object.
+	 */
+	$supported_types = apply_filters( 'clone_post_unsaved_changes_supported_post_types', null, $source );
+	if ( null !== $supported_types ) {
+		if ( ! is_array( $supported_types ) || ! in_array( $source->post_type, $supported_types, true ) ) {
+			return new WP_Error( 'clone_post_unsaved_changes_unsupported_post_type', __( 'This post type is not supported by Save As.', 'clone-post-unsaved-changes' ), array( 'status' => 400 ) );
+		}
+	} elseif ( ! $type->public ) {
 		return new WP_Error( 'clone_post_unsaved_changes_unsupported_post_type', __( 'This post type is not supported by Save As.', 'clone-post-unsaved-changes' ), array( 'status' => 400 ) );
 	}
 	if ( 'product_variation' === $source->post_type ) {
@@ -350,12 +559,20 @@ function clone_post_unsaved_changes_validate_source( $source, $type, $editor ) {
 		// duplicate workflow while keeping our own globals prefixed.
 		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WooCommerce-owned hook.
 		$duplicate_cap = apply_filters( 'woocommerce_duplicate_product_capability', 'manage_woocommerce' );
-		if ( ! is_string( $duplicate_cap ) || ! current_user_can( $duplicate_cap ) || ! wc_get_product( $source->ID ) ) {
+		if ( ! is_string( $duplicate_cap ) || '' === $duplicate_cap || ! current_user_can( $duplicate_cap ) ) {
+			return new WP_Error( 'clone_post_unsaved_changes_woocommerce_unsupported', __( 'This WooCommerce product cannot be duplicated safely.', 'clone-post-unsaved-changes' ), array( 'status' => rest_authorization_required_code() ) );
+		}
+		if ( ! wc_get_product( $source->ID ) ) {
 			return new WP_Error( 'clone_post_unsaved_changes_woocommerce_unsupported', __( 'This WooCommerce product cannot be duplicated safely.', 'clone-post-unsaved-changes' ), array( 'status' => 400 ) );
 		}
 	}
-	if ( 'block' === $editor && function_exists( 'use_block_editor_for_post_type' ) && ! use_block_editor_for_post_type( $source->post_type ) ) {
-		return new WP_Error( 'clone_post_unsaved_changes_unsupported_editor', __( 'Save As currently supports the block editor only.', 'clone-post-unsaved-changes' ), array( 'status' => 400 ) );
+	if ( 'block' === $editor ) {
+		if ( ! function_exists( 'use_block_editor_for_post_type' ) && defined( 'ABSPATH' ) && file_exists( ABSPATH . 'wp-admin/includes/post.php' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/post.php';
+		}
+		if ( function_exists( 'use_block_editor_for_post_type' ) && ! use_block_editor_for_post_type( $source->post_type ) ) {
+			return new WP_Error( 'clone_post_unsaved_changes_unsupported_editor', __( 'Save As currently supports the block editor only.', 'clone-post-unsaved-changes' ), array( 'status' => 400 ) );
+		}
 	}
 	if ( in_array( $source->post_status, array( 'trash', 'auto-draft' ), true ) || 'attachment' === $source->post_type || wp_is_post_revision( $source ) || wp_is_post_autosave( $source ) ) {
 		return new WP_Error( 'clone_post_unsaved_changes_unsupported_source', __( 'This source post cannot be copied.', 'clone-post-unsaved-changes' ), array( 'status' => 400 ) );
@@ -469,12 +686,12 @@ function clone_post_unsaved_changes_validate_woocommerce_overlay( $edited ) {
 /**
  * Duplicate a saved WooCommerce product with WooCommerce's native workflow.
  *
- * @param WP_Post              $source Source product post.
- * @param array<string,mixed>  $valid  Validated request data.
+ * @param WP_Post             $source Source product post.
+ * @param array<string,mixed> $valid  Validated request data.
  * @return int|WP_Error
  */
 function clone_post_unsaved_changes_insert_woocommerce_draft( $source, $valid ) {
-	$source_fingerprint = clone_post_unsaved_changes_elementor_source_fingerprint( $source->ID );
+	$source_fingerprint = clone_post_unsaved_changes_source_fingerprint( $source->ID );
 	if ( is_wp_error( $source_fingerprint ) ) {
 		return $source_fingerprint;
 	}
@@ -484,7 +701,7 @@ function clone_post_unsaved_changes_insert_woocommerce_draft( $source, $valid ) 
 		return new WP_Error( 'clone_post_unsaved_changes_woocommerce_unsupported', __( 'This WooCommerce product cannot be duplicated safely.', 'clone-post-unsaved-changes' ), array( 'status' => 400 ) );
 	}
 
-	$target_id        = 0;
+	$target_id         = 0;
 	$tracked_duplicate = null;
 	$track_duplicate   = static function ( $duplicate, $original ) use ( $source, &$tracked_duplicate ) {
 		if ( is_object( $original ) && method_exists( $original, 'get_id' ) && $source->ID === (int) $original->get_id() ) {
@@ -524,7 +741,7 @@ function clone_post_unsaved_changes_insert_woocommerce_draft( $source, $valid ) 
 		clone_post_unsaved_changes_cleanup_woocommerce_duplicate( $target_id );
 		return new WP_Error( 'clone_post_unsaved_changes_adapter_failed', __( 'WooCommerce changed the new draft unexpectedly.', 'clone-post-unsaved-changes' ), array( 'status' => 500 ) );
 	}
-	$source_unchanged = clone_post_unsaved_changes_elementor_source_unchanged( $source->ID, $source_fingerprint );
+	$source_unchanged = clone_post_unsaved_changes_source_unchanged( $source->ID, $source_fingerprint );
 	if ( is_wp_error( $source_unchanged ) ) {
 		clone_post_unsaved_changes_cleanup_woocommerce_duplicate( $target_id );
 		return $source_unchanged;
@@ -535,7 +752,8 @@ function clone_post_unsaved_changes_insert_woocommerce_draft( $source, $valid ) 
 		clone_post_unsaved_changes_cleanup_woocommerce_duplicate( $target_id );
 		return $overlay;
 	}
-	$source_unchanged = clone_post_unsaved_changes_elementor_source_unchanged( $source->ID, $source_fingerprint );
+	clone_post_unsaved_changes_sync_post_language( $target_id, $source );
+	$source_unchanged = clone_post_unsaved_changes_source_unchanged( $source->ID, $source_fingerprint );
 	if ( is_wp_error( $source_unchanged ) ) {
 		clone_post_unsaved_changes_cleanup_woocommerce_duplicate( $target_id );
 		return $source_unchanged;
@@ -547,17 +765,17 @@ function clone_post_unsaved_changes_insert_woocommerce_draft( $source, $valid ) 
 /**
  * Apply supported post-level edits without touching WooCommerce-owned data.
  *
- * @param int                  $target_id Target product ID.
- * @param WP_Post              $source    Source product post.
- * @param array<string,mixed>  $valid     Validated request data.
+ * @param int                 $target_id Target product ID.
+ * @param WP_Post             $source    Source product post.
+ * @param array<string,mixed> $valid     Validated request data.
  * @return true|WP_Error
  */
 function clone_post_unsaved_changes_apply_woocommerce_core_overlay( $target_id, $source, $valid ) {
 	$edited = $valid['edited'];
 	$fields = array(
-		'ID'         => $target_id,
+		'ID'          => $target_id,
 		'post_author' => get_current_user_id(),
-		'post_title' => $valid['copy_title'],
+		'post_title'  => $valid['copy_title'],
 	);
 	$map    = array(
 		'content'        => 'post_content',
@@ -569,11 +787,28 @@ function clone_post_unsaved_changes_apply_woocommerce_core_overlay( $target_id, 
 	);
 	foreach ( $map as $edited_key => $post_key ) {
 		if ( array_key_exists( $edited_key, $edited ) ) {
-			$fields[ $post_key ] = $edited[ $edited_key ];
+			if ( 'parent' === $edited_key ) {
+				$fields[ $post_key ] = absint( $edited[ $edited_key ] );
+			} elseif ( 'menu_order' === $edited_key ) {
+				$fields[ $post_key ] = (int) $edited[ $edited_key ];
+			} else {
+				$fields[ $post_key ] = $edited[ $edited_key ];
+			}
 		}
 	}
-	$updated = wp_update_post( wp_slash( $fields ), true );
-	if ( is_wp_error( $updated ) || $target_id !== (int) $updated ) {
+
+	$allow_safe_css = ! current_user_can( 'unfiltered_html' );
+	if ( $allow_safe_css ) {
+		add_filter( 'safecss_filter_attr_allow_css', 'clone_post_unsaved_changes_allow_safe_inline_color_css', 10, 2 );
+	}
+	try {
+		$updated = wp_update_post( wp_slash( $fields ), true );
+	} finally {
+		if ( $allow_safe_css ) {
+			remove_filter( 'safecss_filter_attr_allow_css', 'clone_post_unsaved_changes_allow_safe_inline_color_css', 10 );
+		}
+	}
+	if ( is_wp_error( $updated ) || (int) $updated !== $target_id ) {
 		return is_wp_error( $updated ) ? $updated : new WP_Error( 'clone_post_unsaved_changes_adapter_failed', __( 'WooCommerce could not update the new draft.', 'clone-post-unsaved-changes' ), array( 'status' => 500 ) );
 	}
 
@@ -597,9 +832,9 @@ function clone_post_unsaved_changes_apply_woocommerce_core_overlay( $target_id, 
 /**
  * Apply the existing REST taxonomy overlay rules to a native product duplicate.
  *
- * @param int                  $target_id Target product ID.
- * @param WP_Post              $source    Source product post.
- * @param array<string,mixed>  $edited    Editor overlay.
+ * @param int                 $target_id Target product ID.
+ * @param WP_Post             $source    Source product post.
+ * @param array<string,mixed> $edited    Editor overlay.
  * @return true|WP_Error
  */
 function clone_post_unsaved_changes_apply_woocommerce_taxonomy_overlay( $target_id, $source, $edited ) {
@@ -607,7 +842,7 @@ function clone_post_unsaved_changes_apply_woocommerce_taxonomy_overlay( $target_
 	$overlays   = isset( $edited['taxonomies'] ) ? $edited['taxonomies'] : array();
 	$rest_bases = array();
 	foreach ( $taxonomies as $taxonomy ) {
-		if ( $taxonomy->show_in_rest ) {
+		if ( $taxonomy->show_in_rest && ! clone_post_unsaved_changes_taxonomy_is_excluded( $taxonomy->name, $source ) ) {
 			$rest_bases[] = ! empty( $taxonomy->rest_base ) ? $taxonomy->rest_base : $taxonomy->name;
 		}
 	}
@@ -617,6 +852,9 @@ function clone_post_unsaved_changes_apply_woocommerce_taxonomy_overlay( $target_
 		}
 	}
 	foreach ( $taxonomies as $taxonomy ) {
+		if ( clone_post_unsaved_changes_taxonomy_is_excluded( $taxonomy->name, $source ) ) {
+			continue;
+		}
 		$rest_base = ! empty( $taxonomy->rest_base ) ? $taxonomy->rest_base : $taxonomy->name;
 		if ( ! $taxonomy->show_in_rest || ! array_key_exists( $rest_base, $overlays ) ) {
 			continue;
@@ -625,10 +863,13 @@ function clone_post_unsaved_changes_apply_woocommerce_taxonomy_overlay( $target_
 		if ( ! is_array( $terms ) ) {
 			return new WP_Error( 'clone_post_unsaved_changes_invalid_request', __( 'A taxonomy value is invalid.', 'clone-post-unsaved-changes' ), array( 'status' => 400 ) );
 		}
+		if ( ! current_user_can( $taxonomy->cap->assign_terms ) ) {
+			return new WP_Error( 'clone_post_unsaved_changes_forbidden_term', __( 'You cannot assign one of the copied terms.', 'clone-post-unsaved-changes' ), array( 'status' => 403 ) );
+		}
 		$terms = array_values( array_unique( array_map( 'absint', $terms ) ) );
 		foreach ( $terms as $term_id ) {
 			$term = get_term( $term_id, $taxonomy->name );
-			if ( ! $term || is_wp_error( $term ) || ! current_user_can( $taxonomy->cap->assign_terms ) ) {
+			if ( ! $term || is_wp_error( $term ) || ! current_user_can( 'assign_term', $term->term_id ) ) {
 				return new WP_Error( 'clone_post_unsaved_changes_forbidden_term', __( 'You cannot assign one of the copied terms.', 'clone-post-unsaved-changes' ), array( 'status' => 403 ) );
 			}
 		}
@@ -644,9 +885,9 @@ function clone_post_unsaved_changes_apply_woocommerce_taxonomy_overlay( $target_
 /**
  * Apply the existing featured-media overlay rule to a native product duplicate.
  *
- * @param int                  $target_id Target product ID.
- * @param WP_Post              $source    Source product post.
- * @param array<string,mixed>  $edited    Editor overlay.
+ * @param int                 $target_id Target product ID.
+ * @param WP_Post             $source    Source product post.
+ * @param array<string,mixed> $edited    Editor overlay.
  * @return true|WP_Error
  */
 function clone_post_unsaved_changes_apply_woocommerce_thumbnail_overlay( $target_id, $source, $edited ) {
@@ -661,7 +902,7 @@ function clone_post_unsaved_changes_apply_woocommerce_thumbnail_overlay( $target
 	} elseif ( array_key_exists( 'featured_media', $edited ) && metadata_exists( 'post', $target_id, '_thumbnail_id' ) && ! delete_post_thumbnail( $target_id ) ) {
 		return new WP_Error( 'clone_post_unsaved_changes_incomplete_clone', __( 'The featured media could not be removed.', 'clone-post-unsaved-changes' ), array( 'status' => 500 ) );
 	}
-	if ( $thumbnail_id !== (int) get_post_thumbnail_id( $target_id ) ) {
+	if ( (int) get_post_thumbnail_id( $target_id ) !== $thumbnail_id ) {
 		return new WP_Error( 'clone_post_unsaved_changes_incomplete_clone', __( 'The featured media could not be copied.', 'clone-post-unsaved-changes' ), array( 'status' => 500 ) );
 	}
 
@@ -700,13 +941,80 @@ function clone_post_unsaved_changes_cleanup_woocommerce_duplicate( $target_id ) 
 }
 
 /**
+ * Delete a partially populated draft, Elementor CSS cache, and sticky_posts reference.
+ *
+ * WordPress core's wp_delete_post() does not remove the post ID from the
+ * `sticky_posts` option, so rollback must unstick explicitly.
+ *
+ * @param int    $target_id Draft post ID.
+ * @param string $adapter   Active adapter ('core', 'woocommerce', 'elementor').
+ * @return void
+ */
+function clone_post_unsaved_changes_rollback_draft( $target_id, $adapter = 'core' ) {
+	$target_id = absint( $target_id );
+	if ( ! $target_id ) {
+		return;
+	}
+	if ( function_exists( 'unstick_post' ) ) {
+		unstick_post( $target_id );
+	}
+	if ( 'elementor' === $adapter ) {
+		$css_class = 'Elementor\\Core\\Files\\CSS\\Post';
+		if ( class_exists( $css_class ) && method_exists( $css_class, 'create' ) ) {
+			try {
+				$post_css = $css_class::create( $target_id );
+				if ( is_object( $post_css ) && method_exists( $post_css, 'delete' ) ) {
+					$post_css->delete();
+				}
+			} catch ( Throwable $exception ) {
+				// Best-effort CSS file cleanup before deleting the draft.
+				unset( $exception );
+			}
+		}
+	}
+	if ( 'woocommerce' === $adapter ) {
+		clone_post_unsaved_changes_cleanup_woocommerce_duplicate( $target_id );
+		return;
+	}
+	wp_delete_post( $target_id, true );
+}
+
+/**
+ * Allow safe rgb/rgba/hsl/hsla inline color declarations under KSES for users
+ * without `unfiltered_html` so Gutenberg highlight marks are preserved.
+ *
+ * @param bool   $allow_css       Whether the CSS declaration is already allowed.
+ * @param string $css_test_string CSS declaration with other allowed functions stripped.
+ * @return bool
+ */
+function clone_post_unsaved_changes_allow_safe_inline_color_css( $allow_css, $css_test_string ) {
+	if ( $allow_css || ! is_string( $css_test_string ) || '' === $css_test_string ) {
+		return $allow_css;
+	}
+
+	$stripped = preg_replace(
+		'/\b(?:rgba?|hsla?)\(\s*[0-9.%\s,\/+-]+\s*\)/',
+		'',
+		$css_test_string
+	);
+
+	if ( null === $stripped || $stripped === $css_test_string ) {
+		return $allow_css;
+	}
+
+	return 0 === preg_match( '%[\\\(&=}]|/\*%', $stripped );
+}
+
+/**
  * Insert and populate the new draft, deleting it on any population failure.
  *
- * @param WP_Post               $source Source post.
- * @param array<string, mixed>  $valid  Validated request data.
+ * @param WP_Post              $source Source post.
+ * @param array<string, mixed> $valid  Validated request data.
  * @return int|WP_Error
  */
 function clone_post_unsaved_changes_insert_draft( $source, $valid ) {
+	global $wpdb;
+
 	$edited = $valid['edited'];
 	$fields = array(
 		'post_type'      => $source->post_type,
@@ -720,7 +1028,14 @@ function clone_post_unsaved_changes_insert_draft( $source, $valid ) {
 		'post_parent'    => (int) $source->post_parent,
 		'menu_order'     => (int) $source->menu_order,
 	);
-	$map    = array(
+
+	// Preserve post_content_filtered (e.g. Jetpack Markdown source) only when
+	// the block editor did not modify post_content.
+	if ( ( ! array_key_exists( 'content', $edited ) || $edited['content'] === $source->post_content ) && '' !== (string) $source->post_content_filtered ) {
+		$fields['post_content_filtered'] = $source->post_content_filtered;
+	}
+
+	$map = array(
 		'content'        => 'post_content',
 		'excerpt'        => 'post_excerpt',
 		'comment_status' => 'comment_status',
@@ -730,18 +1045,78 @@ function clone_post_unsaved_changes_insert_draft( $source, $valid ) {
 	);
 	foreach ( $map as $edited_key => $post_key ) {
 		if ( array_key_exists( $edited_key, $edited ) ) {
-			$fields[ $post_key ] = $edited[ $edited_key ];
+			if ( 'parent' === $edited_key ) {
+				$fields[ $post_key ] = absint( $edited[ $edited_key ] );
+			} elseif ( 'menu_order' === $edited_key ) {
+				$fields[ $post_key ] = (int) $edited[ $edited_key ];
+			} else {
+				$fields[ $post_key ] = $edited[ $edited_key ];
+			}
 		}
 	}
 
-	$target_id = wp_insert_post( wp_slash( $fields ), true );
+	// Avoid duplicate menu_order triggering a full re-index under Simple Custom Post Order.
+	if ( ! array_key_exists( 'menu_order', $edited ) && class_exists( 'SCPO_Engine' ) && isset( $wpdb->posts ) ) {
+		$scpo_options = get_option( 'scporder_options', array() );
+		$scpo_objects = isset( $scpo_options['objects'] ) && is_array( $scpo_options['objects'] ) ? $scpo_options['objects'] : array();
+		if ( in_array( $source->post_type, $scpo_objects, true ) ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Match Simple Custom Post Order sequential max lookup.
+			$max_order            = $wpdb->get_var(
+				$wpdb->prepare(
+					"SELECT MAX(menu_order) FROM {$wpdb->posts} WHERE post_type = %s AND post_status IN ('publish', 'pending', 'draft', 'private', 'future')",
+					$source->post_type
+				)
+			);
+			$fields['menu_order'] = (int) $max_order + 1;
+		}
+	}
+
+	/**
+	 * Filter the wp_insert_post() arguments before creating the new draft.
+	 *
+	 * `post_type` and `post_status` ('draft') are enforced after filtering so
+	 * Save As never publishes or changes the post type unexpectedly.
+	 *
+	 * @param array<string, mixed> $fields Arguments for wp_insert_post().
+	 * @param WP_Post              $source Source post object.
+	 * @param array<string, mixed> $valid  Validated request data.
+	 */
+	$filtered_fields = apply_filters( 'clone_post_unsaved_changes_draft_args', $fields, $source, $valid );
+	if ( is_array( $filtered_fields ) ) {
+		$fields = $filtered_fields;
+	}
+	$fields['post_type']   = $source->post_type;
+	$fields['post_status'] = 'draft';
+
+	$allow_safe_css  = ! current_user_can( 'unfiltered_html' );
+	$toggle_markdown = class_exists( 'WPCom_Markdown' )
+		&& method_exists( 'WPCom_Markdown', 'get_instance' )
+		&& method_exists( 'WPCom_Markdown', 'unload_markdown_for_posts' )
+		&& method_exists( 'WPCom_Markdown', 'load_markdown_for_posts' );
+
+	if ( $allow_safe_css ) {
+		add_filter( 'safecss_filter_attr_allow_css', 'clone_post_unsaved_changes_allow_safe_inline_color_css', 10, 2 );
+	}
+	if ( $toggle_markdown ) {
+		\WPCom_Markdown::get_instance()->unload_markdown_for_posts();
+	}
+	try {
+		$target_id = wp_insert_post( wp_slash( $fields ), true );
+	} finally {
+		if ( $toggle_markdown ) {
+			\WPCom_Markdown::get_instance()->load_markdown_for_posts();
+		}
+		if ( $allow_safe_css ) {
+			remove_filter( 'safecss_filter_attr_allow_css', 'clone_post_unsaved_changes_allow_safe_inline_color_css', 10 );
+		}
+	}
 	if ( is_wp_error( $target_id ) ) {
 		return $target_id;
 	}
 
 	$result = clone_post_unsaved_changes_populate_draft( $target_id, $source, $edited );
 	if ( is_wp_error( $result ) ) {
-		wp_delete_post( $target_id, true );
+		clone_post_unsaved_changes_rollback_draft( $target_id, 'core' );
 		return $result;
 	}
 
@@ -749,7 +1124,102 @@ function clone_post_unsaved_changes_insert_draft( $source, $valid ) {
 }
 
 /**
- * Populate terms, core metadata, and explicitly allowed post meta.
+ * Preserve the source post's language assignment in Polylang or WPML without
+ * linking the cloned draft into the source post's translation group.
+ *
+ * @param int     $target_id New draft post ID.
+ * @param WP_Post $source    Source post object.
+ * @return string Language taxonomy slug handled explicitly (e.g. 'language'), or empty string.
+ */
+function clone_post_unsaved_changes_sync_post_language( $target_id, $source ) {
+	if ( function_exists( 'pll_get_post_language' ) && function_exists( 'pll_set_post_language' ) ) {
+		$source_lang = pll_get_post_language( $source->ID );
+		if ( is_string( $source_lang ) && '' !== $source_lang ) {
+			pll_set_post_language( $target_id, $source_lang );
+			return 'language';
+		}
+	}
+
+	if ( defined( 'ICL_SITEPRESS_VERSION' ) && has_filter( 'wpml_post_language_details' ) ) {
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WPML-owned hook.
+		$lang_details = apply_filters( 'wpml_post_language_details', null, $source->ID );
+		if ( is_array( $lang_details ) && ! empty( $lang_details['language_code'] ) ) {
+			$wpml_args = array(
+				'element_id'           => $target_id,
+				'element_type'         => 'post_' . $source->post_type,
+				'trid'                 => null,
+				'language_code'        => $lang_details['language_code'],
+				'source_language_code' => null,
+			);
+			// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WPML-owned hook.
+			do_action( 'wpml_set_element_language_details', $wpml_args );
+		}
+	}
+
+	return '';
+}
+
+/**
+ * Return the default list of internal/sync-breaking taxonomies that must not
+ * be copied generically.
+ *
+ * - `post_format` is handled explicitly via `set_post_format()`.
+ * - `post_translations` (Polylang) binds posts into shared translation groups;
+ *   copying it would link the new draft to the original post's translations.
+ *
+ * @return string[]
+ */
+function clone_post_unsaved_changes_default_excluded_taxonomies() {
+	return array(
+		'post_format',
+		'post_translations',
+	);
+}
+
+/**
+ * Check whether a taxonomy should be excluded from generic term copying.
+ *
+ * @param string  $taxonomy_name Taxonomy slug.
+ * @param WP_Post $source        Source post.
+ * @return bool
+ */
+function clone_post_unsaved_changes_taxonomy_is_excluded( $taxonomy_name, $source ) {
+	$defaults = clone_post_unsaved_changes_default_excluded_taxonomies();
+
+	/**
+	 * Filter the excluded taxonomy names (supports `*` wildcards).
+	 *
+	 * Core internal taxonomies (`post_format`, `post_translations`) remain
+	 * excluded even if removed by a filter.
+	 *
+	 * @param string[] $patterns  Excluded taxonomy names or patterns.
+	 * @param int      $source_id Source post ID.
+	 * @param string   $post_type Source post type.
+	 */
+	$filtered = apply_filters( 'clone_post_unsaved_changes_excluded_taxonomies', $defaults, $source->ID, $source->post_type );
+	$patterns = is_array( $filtered ) ? array_unique( array_merge( $defaults, $filtered ) ) : $defaults;
+
+	foreach ( $patterns as $pattern ) {
+		if ( ! is_string( $pattern ) || '' === $pattern ) {
+			continue;
+		}
+		if ( false === strpos( $pattern, '*' ) ) {
+			if ( $pattern === $taxonomy_name ) {
+				return true;
+			}
+			continue;
+		}
+		$regex = '/^' . str_replace( '\\*', '.*', preg_quote( $pattern, '/' ) ) . '$/';
+		if ( 1 === preg_match( $regex, $taxonomy_name ) ) {
+			return true;
+		}
+	}
+
+	return false;
+}
+
+/**
+ * Populate terms, core metadata, and allowed post meta.
  *
  * @param int                  $target_id New post ID.
  * @param WP_Post              $source    Source post.
@@ -759,9 +1229,9 @@ function clone_post_unsaved_changes_insert_draft( $source, $valid ) {
 function clone_post_unsaved_changes_populate_draft( $target_id, $source, $edited ) {
 	$taxonomies = get_object_taxonomies( $source->post_type, 'objects' );
 	$overlays   = isset( $edited['taxonomies'] ) ? $edited['taxonomies'] : array();
-	$rest_bases  = array();
+	$rest_bases = array();
 	foreach ( $taxonomies as $taxonomy ) {
-		if ( $taxonomy->show_in_rest ) {
+		if ( $taxonomy->show_in_rest && ! clone_post_unsaved_changes_taxonomy_is_excluded( $taxonomy->name, $source ) ) {
 			$rest_bases[] = ! empty( $taxonomy->rest_base ) ? $taxonomy->rest_base : $taxonomy->name;
 		}
 	}
@@ -771,22 +1241,59 @@ function clone_post_unsaved_changes_populate_draft( $target_id, $source, $edited
 		}
 	}
 
+	// wp_insert_post() assigns the site's default category automatically on
+	// posts; clear it first so excluding `category` doesn't retain it.
+	if ( is_object_in_taxonomy( $source->post_type, 'category' ) ) {
+		wp_set_object_terms( $target_id, array(), 'category' );
+	}
+
+	$handled_lang_taxonomy = clone_post_unsaved_changes_sync_post_language( $target_id, $source );
+
 	foreach ( $taxonomies as $taxonomy ) {
-		$terms = wp_get_object_terms( $source->ID, $taxonomy->name, array( 'fields' => 'ids' ) );
-		if ( is_wp_error( $terms ) ) {
-			return $terms;
+		if ( clone_post_unsaved_changes_taxonomy_is_excluded( $taxonomy->name, $source ) ) {
+			continue;
 		}
-		$rest_base = ! empty( $taxonomy->rest_base ) ? $taxonomy->rest_base : $taxonomy->name;
-		if ( $taxonomy->show_in_rest && array_key_exists( $rest_base, $overlays ) ) {
+		if ( '' !== $handled_lang_taxonomy && $handled_lang_taxonomy === $taxonomy->name ) {
+			continue;
+		}
+
+		$rest_base     = ! empty( $taxonomy->rest_base ) ? $taxonomy->rest_base : $taxonomy->name;
+		$has_overlay   = $taxonomy->show_in_rest && array_key_exists( $rest_base, $overlays );
+		$is_user_faced = $taxonomy->public || $taxonomy->show_ui || $taxonomy->show_in_rest;
+
+		if ( $has_overlay ) {
 			$terms = $overlays[ $rest_base ];
+		} else {
+			$terms = wp_get_object_terms(
+				$source->ID,
+				$taxonomy->name,
+				array(
+					'fields'  => 'ids',
+					'orderby' => 'term_order',
+				)
+			);
+			if ( is_wp_error( $terms ) ) {
+				return $terms;
+			}
 		}
+
 		if ( ! is_array( $terms ) ) {
 			return new WP_Error( 'clone_post_unsaved_changes_invalid_request', __( 'A taxonomy value is invalid.', 'clone-post-unsaved-changes' ), array( 'status' => 400 ) );
 		}
+
+		// Enforce assign_terms before iterating so empty arrays cannot clear
+		// restricted taxonomies without permission.
+		if ( ( $has_overlay || $is_user_faced ) && ! current_user_can( $taxonomy->cap->assign_terms ) ) {
+			return new WP_Error( 'clone_post_unsaved_changes_forbidden_term', __( 'You cannot assign one of the copied terms.', 'clone-post-unsaved-changes' ), array( 'status' => 403 ) );
+		}
+
 		$terms = array_values( array_unique( array_map( 'absint', $terms ) ) );
 		foreach ( $terms as $term_id ) {
 			$term = get_term( $term_id, $taxonomy->name );
-			if ( ! $term || is_wp_error( $term ) || ! current_user_can( $taxonomy->cap->assign_terms ) ) {
+			if ( ! $term || is_wp_error( $term ) ) {
+				return new WP_Error( 'clone_post_unsaved_changes_forbidden_term', __( 'You cannot assign one of the copied terms.', 'clone-post-unsaved-changes' ), array( 'status' => 403 ) );
+			}
+			if ( ( $has_overlay || $is_user_faced ) && ! current_user_can( 'assign_term', $term->term_id ) ) {
 				return new WP_Error( 'clone_post_unsaved_changes_forbidden_term', __( 'You cannot assign one of the copied terms.', 'clone-post-unsaved-changes' ), array( 'status' => 403 ) );
 			}
 		}
@@ -796,29 +1303,39 @@ function clone_post_unsaved_changes_populate_draft( $target_id, $source, $edited
 		}
 	}
 
-	$format = array_key_exists( 'format', $edited ) ? (string) $edited['format'] : (string) get_post_format( $source );
-	if ( '' !== $format && 'standard' !== $format && ! in_array( sanitize_key( $format ), get_post_format_slugs(), true ) ) {
-		return new WP_Error( 'clone_post_unsaved_changes_invalid_format', __( 'The post format is invalid.', 'clone-post-unsaved-changes' ), array( 'status' => 400 ) );
-	}
-	$format_result = set_post_format( $target_id, $format ? $format : false );
-	if ( is_wp_error( $format_result ) || false === $format_result ) {
-		return new WP_Error(
-			'clone_post_unsaved_changes_incomplete_clone',
-			__( 'The post format could not be copied.', 'clone-post-unsaved-changes' ),
-			array( 'status' => 500 )
-		);
-	}
-	$expected_format = 'standard' === $format ? '' : sanitize_key( $format );
-	if ( $expected_format !== (string) get_post_format( $target_id ) ) {
-		return new WP_Error(
-			'clone_post_unsaved_changes_incomplete_clone',
-			__( 'The post format could not be copied.', 'clone-post-unsaved-changes' ),
-			array( 'status' => 500 )
-		);
+	$supports_formats = post_type_supports( $source->post_type, 'post-formats' );
+	if ( ! $supports_formats ) {
+		if ( array_key_exists( 'format', $edited ) && ! in_array( (string) $edited['format'], array( '', 'standard' ), true ) ) {
+			return new WP_Error( 'clone_post_unsaved_changes_invalid_format', __( 'Post formats are not supported for this post type.', 'clone-post-unsaved-changes' ), array( 'status' => 400 ) );
+		}
+	} else {
+		$format = array_key_exists( 'format', $edited ) ? (string) $edited['format'] : (string) get_post_format( $source );
+		if ( '' !== $format && 'standard' !== $format && ! in_array( sanitize_key( $format ), get_post_format_slugs(), true ) ) {
+			return new WP_Error( 'clone_post_unsaved_changes_invalid_format', __( 'The post format is invalid.', 'clone-post-unsaved-changes' ), array( 'status' => 400 ) );
+		}
+		$format_result = set_post_format( $target_id, $format ? $format : false );
+		if ( is_wp_error( $format_result ) || false === $format_result ) {
+			return new WP_Error(
+				'clone_post_unsaved_changes_incomplete_clone',
+				__( 'The post format could not be copied.', 'clone-post-unsaved-changes' ),
+				array( 'status' => 500 )
+			);
+		}
+		$expected_format = 'standard' === $format ? '' : sanitize_key( $format );
+		if ( (string) get_post_format( $target_id ) !== $expected_format ) {
+			return new WP_Error(
+				'clone_post_unsaved_changes_incomplete_clone',
+				__( 'The post format could not be copied.', 'clone-post-unsaved-changes' ),
+				array( 'status' => 500 )
+			);
+		}
 	}
 
 	if ( 'post' !== $source->post_type && array_key_exists( 'sticky', $edited ) ) {
-		return new WP_Error( 'clone_post_unsaved_changes_unsupported_dirty_fields', __( 'Sticky status is only supported for posts.', 'clone-post-unsaved-changes' ), array( 'status' => 400 ) );
+		$sticky_value = clone_post_unsaved_changes_normalize_boolean( $edited['sticky'] );
+		if ( false !== $sticky_value ) {
+			return new WP_Error( 'clone_post_unsaved_changes_unsupported_dirty_fields', __( 'Sticky status is only supported for posts.', 'clone-post-unsaved-changes' ), array( 'status' => 400 ) );
+		}
 	}
 	if ( 'post' === $source->post_type ) {
 		$sticky = array_key_exists( 'sticky', $edited ) ? clone_post_unsaved_changes_normalize_boolean( $edited['sticky'] ) : is_sticky( $source->ID );
@@ -834,7 +1351,7 @@ function clone_post_unsaved_changes_populate_draft( $target_id, $source, $edited
 		} else {
 			unstick_post( $target_id );
 		}
-		if ( $sticky !== is_sticky( $target_id ) ) {
+		if ( is_sticky( $target_id ) !== $sticky ) {
 			return new WP_Error( 'clone_post_unsaved_changes_incomplete_clone', __( 'The sticky status could not be copied.', 'clone-post-unsaved-changes' ), array( 'status' => 500 ) );
 		}
 	}
@@ -852,18 +1369,24 @@ function clone_post_unsaved_changes_populate_draft( $target_id, $source, $edited
 				array( 'status' => 500 )
 			);
 		}
-		if ( $thumbnail_id !== (int) get_post_thumbnail_id( $target_id ) ) {
-			return new WP_Error(
-				'clone_post_unsaved_changes_incomplete_clone',
-				__( 'The featured media could not be copied.', 'clone-post-unsaved-changes' ),
-				array( 'status' => 500 )
-			);
-		}
+	} elseif ( array_key_exists( 'featured_media', $edited ) && metadata_exists( 'post', $target_id, '_thumbnail_id' ) && ! delete_post_thumbnail( $target_id ) ) {
+		return new WP_Error(
+			'clone_post_unsaved_changes_incomplete_clone',
+			__( 'The featured media could not be removed.', 'clone-post-unsaved-changes' ),
+			array( 'status' => 500 )
+		);
+	}
+	if ( (int) get_post_thumbnail_id( $target_id ) !== $thumbnail_id ) {
+		return new WP_Error(
+			'clone_post_unsaved_changes_incomplete_clone',
+			__( 'The featured media could not be copied.', 'clone-post-unsaved-changes' ),
+			array( 'status' => 500 )
+		);
 	}
 
 	$template = array_key_exists( 'template', $edited ) ? (string) $edited['template'] : get_page_template_slug( $source );
 	if ( '' !== $template ) {
-		if ( false === update_post_meta( $target_id, '_wp_page_template', $template ) ) {
+		if ( false === update_post_meta( $target_id, '_wp_page_template', wp_slash( $template ) ) ) {
 			return new WP_Error(
 				'clone_post_unsaved_changes_incomplete_clone',
 				__( 'The page template could not be copied.', 'clone-post-unsaved-changes' ),
@@ -903,7 +1426,33 @@ function clone_post_unsaved_changes_normalize_boolean( $value ) {
 }
 
 /**
- * Copy exact, registered, REST-visible meta rows and apply allowed overlays.
+ * Check recursively whether an unserialized structure contains an incomplete
+ * class instance (`__PHP_Incomplete_Class`).
+ *
+ * @param mixed $value Unserialized value inspected with `allowed_classes => false`.
+ * @return bool
+ */
+function clone_post_unsaved_changes_contains_incomplete_class( $value ) {
+	if ( $value instanceof __PHP_Incomplete_Class ) {
+		return true;
+	}
+	if ( ! is_array( $value ) ) {
+		return false;
+	}
+	foreach ( $value as $item ) {
+		if ( clone_post_unsaved_changes_contains_incomplete_class( $item ) ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/**
+ * Copy saved post meta rows and apply allowed unsaved REST meta overlays.
+ *
+ * Saved rows are inspected with `allowed_classes => false` and passed via
+ * `wp_slash()` so arrays, JSON strings, and values containing backslashes are
+ * preserved without double-serialization, slash loss, or object instantiation.
  *
  * @param int                  $target_id New post ID.
  * @param WP_Post              $source    Source post.
@@ -911,13 +1460,48 @@ function clone_post_unsaved_changes_normalize_boolean( $value ) {
  * @return true|WP_Error
  */
 function clone_post_unsaved_changes_copy_allowed_meta( $target_id, $source, $edited ) {
+	global $wpdb;
+
 	$source_meta = get_post_meta( $source->ID );
 	foreach ( $source_meta as $key => $values ) {
-		if ( ! clone_post_unsaved_changes_meta_is_allowed( $key, $source ) ) {
+		$key = (string) $key;
+		if ( ! clone_post_unsaved_changes_saved_meta_is_allowed( $key, $source ) ) {
 			continue;
 		}
+		delete_post_meta( $target_id, $key );
 		foreach ( $values as $value ) {
-			if ( ! add_post_meta( $target_id, $key, $value ) ) {
+			if ( is_string( $value ) && is_serialized( $value ) ) {
+				$trimmed = trim( $value );
+				// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize -- Inspect serialized meta without instantiating classes.
+				$unserialized = @unserialize( $trimmed, array( 'allowed_classes' => false ) );
+				$is_valid     = ( false !== $unserialized || 'b:0;' === $trimmed );
+				$has_object   = clone_post_unsaved_changes_contains_incomplete_class( $unserialized );
+
+				if ( ! $is_valid || null === $unserialized || $has_object ) {
+					if ( isset( $wpdb->postmeta ) && method_exists( $wpdb, 'insert' ) ) {
+						$meta_row = array(
+							'post_id'    => $target_id,
+							// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Column name for postmeta insert, not a meta query filter.
+							'meta_key'   => $key,
+							// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- Column name for postmeta insert, not a meta query filter.
+							'meta_value' => $value,
+						);
+						// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Insert raw serialized objects/edge strings directly without instantiating PHP classes.
+						$inserted = $wpdb->insert( $wpdb->postmeta, $meta_row, array( '%d', '%s', '%s' ) );
+						if ( false === $inserted ) {
+							return new WP_Error( 'clone_post_unsaved_changes_incomplete_clone', __( 'A permitted meta value could not be copied.', 'clone-post-unsaved-changes' ), array( 'status' => 500 ) );
+						}
+						wp_cache_delete( $target_id, 'post_meta' );
+						continue;
+					}
+					continue;
+				}
+				$normalized = wp_slash( $unserialized );
+			} else {
+				$normalized = wp_slash( $value );
+			}
+
+			if ( false === add_post_meta( $target_id, $key, $normalized ) ) {
 				return new WP_Error( 'clone_post_unsaved_changes_incomplete_clone', __( 'A permitted meta value could not be copied.', 'clone-post-unsaved-changes' ), array( 'status' => 500 ) );
 			}
 		}
@@ -931,14 +1515,47 @@ function clone_post_unsaved_changes_copy_allowed_meta( $target_id, $source, $edi
 			return new WP_Error( 'clone_post_unsaved_changes_meta_unsupported', __( 'This post has changed meta that Save As is not configured to copy.', 'clone-post-unsaved-changes' ), array( 'status' => 400 ) );
 		}
 		if ( ! current_user_can( 'edit_post_meta', $target_id, $key ) ) {
-			return new WP_Error( 'clone_post_unsaved_changes_incomplete_clone', __( 'A permitted meta value could not be updated.', 'clone-post-unsaved-changes' ), array( 'status' => 500 ) );
+			return new WP_Error( 'clone_post_unsaved_changes_incomplete_clone', __( 'You cannot update one of the copied meta keys.', 'clone-post-unsaved-changes' ), array( 'status' => rest_authorization_required_code() ) );
 		}
 		delete_post_meta( $target_id, $key );
+		if ( null === $value ) {
+			continue;
+		}
 		$registered = clone_post_unsaved_changes_registered_meta( $key, $source->post_type );
-		$values     = ! empty( $registered['single'] ) ? array( $value ) : ( is_array( $value ) ? $value : array( $value ) );
+		$schema     = ( isset( $registered['show_in_rest'] ) && is_array( $registered['show_in_rest'] ) && isset( $registered['show_in_rest']['schema'] ) && is_array( $registered['show_in_rest']['schema'] ) )
+			? $registered['show_in_rest']['schema']
+			: null;
+
+		$values = ! empty( $registered['single'] ) ? array( $value ) : ( is_array( $value ) ? $value : array( $value ) );
+		if ( $schema && empty( $registered['single'] ) && function_exists( 'rest_validate_value_from_schema' ) && 'array' === ( isset( $schema['type'] ) ? $schema['type'] : '' ) ) {
+			$valid_schema = rest_validate_value_from_schema( $values, $schema, $key );
+			if ( is_wp_error( $valid_schema ) ) {
+				return $valid_schema;
+			}
+			if ( function_exists( 'rest_sanitize_value_from_schema' ) ) {
+				$sanitized = rest_sanitize_value_from_schema( $values, $schema, $key );
+				if ( is_wp_error( $sanitized ) ) {
+					return $sanitized;
+				}
+				$values = is_array( $sanitized ) ? $sanitized : $values;
+			}
+		}
+
 		foreach ( $values as $meta_value ) {
+			if ( $schema && ! empty( $registered['single'] ) && function_exists( 'rest_validate_value_from_schema' ) ) {
+				$valid_schema = rest_validate_value_from_schema( $meta_value, $schema, $key );
+				if ( is_wp_error( $valid_schema ) ) {
+					return $valid_schema;
+				}
+				if ( function_exists( 'rest_sanitize_value_from_schema' ) ) {
+					$meta_value = rest_sanitize_value_from_schema( $meta_value, $schema, $key );
+					if ( is_wp_error( $meta_value ) ) {
+						return $meta_value;
+					}
+				}
+			}
 			$meta_value = sanitize_meta( $key, $meta_value, 'post', $source->post_type );
-			if ( ! add_post_meta( $target_id, $key, $meta_value ) ) {
+			if ( false === add_post_meta( $target_id, $key, wp_slash( $meta_value ) ) ) {
 				return new WP_Error( 'clone_post_unsaved_changes_incomplete_clone', __( 'A permitted meta value could not be updated.', 'clone-post-unsaved-changes' ), array( 'status' => 500 ) );
 			}
 		}
@@ -948,18 +1565,149 @@ function clone_post_unsaved_changes_copy_allowed_meta( $target_id, $source, $edi
 }
 
 /**
- * Decide whether a meta key is safe and exposed through the REST contract.
+ * Return the default list of operational or adapter-owned meta key patterns
+ * that must never be copied generically. Supports `*` wildcards.
  *
- * Registered REST-visible keys are copied by default. A site may provide the
- * allowlist filter to narrow that set for a particular post type; arbitrary
- * unregistered/private keys remain denied.
+ * @return string[]
+ */
+function clone_post_unsaved_changes_default_excluded_meta_keys() {
+	return array(
+		'_edit_*',
+		'_wp_old_*',
+		'_wp_trash_meta_*',
+		'_wp_desired_post_slug',
+		'_wp_attached_file',
+		'_wp_attachment_*',
+		'_pingme',
+		'_encloseme',
+		'_oembed_*',
+		'_thumbnail_id',
+		'_wp_page_template',
+		'_elementor*',
+		'_wc_*',
+		'_product_*',
+		'_clone_post_unsaved_changes_*',
+		'_dp_*',
+		'_cdp_*',
+		'_icl_lang_duplicate_of',
+		'_trp_*',
+		'_jetpack*',
+		'_wpas*',
+		'_publicize*',
+		'rank_math_analytic_object_id',
+		'rank_math_internal_links_processed',
+		'_yoast_indexnow_last_ping',
+		'_fl_builder_draft*',
+		'_fl_builder_history_*',
+		'_breakdance_css_file_paths_cache',
+		'_breakdance_dependency_cache',
+		'breakdance_created_at',
+		'_breakdance_created_at',
+		'_et_dynamic_cached_*',
+		'_et_builder_dynamic_assets_loading_attr_threshold',
+	);
+}
+
+/**
+ * Check whether a meta key matches an exact or wildcard (`*`) exclusion pattern.
+ *
+ * @param string  $key    Meta key.
+ * @param WP_Post $source Source post.
+ * @return bool
+ */
+function clone_post_unsaved_changes_meta_is_excluded( $key, $source ) {
+	$defaults = clone_post_unsaved_changes_default_excluded_meta_keys();
+
+	/**
+	 * Filter the excluded post meta key patterns (supports `*` wildcards).
+	 *
+	 * Core operational/adapter keys remain excluded even if removed by a filter.
+	 *
+	 * @param string[] $patterns  Exclusion patterns.
+	 * @param int      $source_id Source post ID.
+	 * @param string   $post_type Source post type.
+	 */
+	$filtered = apply_filters( 'clone_post_unsaved_changes_excluded_meta_keys', $defaults, $source->ID, $source->post_type );
+	$patterns = is_array( $filtered ) ? array_unique( array_merge( $defaults, $filtered ) ) : $defaults;
+
+	foreach ( $patterns as $pattern ) {
+		if ( ! is_string( $pattern ) || '' === $pattern ) {
+			continue;
+		}
+		if ( false === strpos( $pattern, '*' ) ) {
+			if ( $pattern === $key ) {
+				return true;
+			}
+			continue;
+		}
+		$regex = '/^' . str_replace( '\\*', '.*', preg_quote( $pattern, '/' ) ) . '$/';
+		if ( 1 === preg_match( $regex, $key ) ) {
+			return true;
+		}
+	}
+
+	return false;
+}
+
+/**
+ * Decide whether a saved post-meta key from the database should be copied.
+ *
+ * Copies all non-excluded saved post meta by default (matching WordPress post
+ * duplication plugins so ACF, SEO, and theme settings survive cloning). Sites
+ * that supply `clone_post_unsaved_changes_allowed_meta_keys` narrow the set
+ * explicitly, and `clone_post_unsaved_changes_copy_all_saved_meta` can return
+ * false to restrict saved copying to REST-registered keys only.
+ *
+ * @param string  $key    Meta key.
+ * @param WP_Post $source Source post.
+ * @return bool
+ */
+function clone_post_unsaved_changes_saved_meta_is_allowed( $key, $source ) {
+	if ( clone_post_unsaved_changes_meta_is_excluded( $key, $source ) ) {
+		return false;
+	}
+
+	$allowed = apply_filters( 'clone_post_unsaved_changes_allowed_meta_keys', null, $source->ID, $source->post_type );
+	if ( null !== $allowed ) {
+		if ( ! is_array( $allowed ) || ! in_array( $key, $allowed, true ) ) {
+			return false;
+		}
+		return clone_post_unsaved_changes_meta_is_allowed( $key, $source );
+	}
+
+	/**
+	 * Control whether all non-excluded saved post meta is copied server-side.
+	 *
+	 * Return false to restrict saved meta copying strictly to registered
+	 * `show_in_rest` meta keys. Client-supplied unsaved overlays always remain
+	 * strictly REST-allowlisted regardless of this filter.
+	 *
+	 * @param bool   $copy_all  Whether to copy all non-excluded saved meta.
+	 * @param int    $source_id Source post ID.
+	 * @param string $post_type Source post type.
+	 */
+	$copy_all = apply_filters( 'clone_post_unsaved_changes_copy_all_saved_meta', true, $source->ID, $source->post_type );
+	if ( $copy_all ) {
+		return true;
+	}
+
+	return clone_post_unsaved_changes_meta_is_allowed( $key, $source );
+}
+
+/**
+ * Decide whether a client-supplied unsaved meta key is safe and exposed through
+ * the WordPress REST contract.
+ *
+ * Client overlays remain strictly allowlisted to registered `show_in_rest`
+ * keys with capability checks so untrusted requests cannot write arbitrary or
+ * protected meta.
  *
  * @param string  $key    Meta key.
  * @param WP_Post $source Source post.
  * @return bool
  */
 function clone_post_unsaved_changes_meta_is_allowed( $key, $source ) {
-	if ( 0 === strpos( $key, '_edit_' ) || 0 === strpos( $key, '_wp_old_' ) || 0 === strpos( $key, '_elementor' ) || 0 === strpos( $key, '_wc_' ) || 0 === strpos( $key, '_product_' ) || 0 === strpos( $key, '_clone_post_unsaved_changes_' ) || in_array( $key, array( '_thumbnail_id', '_wp_page_template' ), true ) ) {
+	if ( clone_post_unsaved_changes_meta_is_excluded( $key, $source ) ) {
 		return false;
 	}
 
@@ -1006,24 +1754,48 @@ function clone_post_unsaved_changes_canonicalize( $value ) {
 	foreach ( $value as $key => $child ) {
 		$value[ $key ] = clone_post_unsaved_changes_canonicalize( $child );
 	}
-	if ( ! empty( $value ) && array_keys( $value ) !== range( 0, count( $value ) - 1 ) ) {
+	if ( ! empty( $value ) && range( 0, count( $value ) - 1 ) !== array_keys( $value ) ) {
 		ksort( $value );
 	}
 	return $value;
 }
 
 /**
- * Validate the narrowly pinned Elementor adapter before a draft is inserted.
+ * Check whether the installed Elementor version is within the verified adapter range.
+ *
+ * @return bool
+ */
+function clone_post_unsaved_changes_elementor_version_supported() {
+	if ( ! defined( 'ELEMENTOR_VERSION' ) || ! is_string( ELEMENTOR_VERSION ) ) {
+		return false;
+	}
+	$supported = version_compare( ELEMENTOR_VERSION, '4.2.0', '>=' )
+		&& version_compare( ELEMENTOR_VERSION, '4.3.0', '<' );
+
+	/**
+	 * Filter whether the active Elementor version is accepted by the Elementor Save As adapter.
+	 *
+	 * Runtime document API checks, target persistence checks, and source-immutability
+	 * checks remain enforced even when widened via this filter.
+	 *
+	 * @param bool   $supported Whether the detected version is supported.
+	 * @param string $version   Installed ELEMENTOR_VERSION constant.
+	 */
+	return (bool) apply_filters( 'clone_post_unsaved_changes_elementor_version_supported', $supported, ELEMENTOR_VERSION );
+}
+
+/**
+ * Validate the narrowly verified Elementor adapter before a draft is inserted.
  *
  * Elementor does not publish a generic cross-version clone contract. The
- * adapter is therefore deliberately pinned to the runtime verified here.
+ * adapter is therefore gated to verified minor versions plus runtime API checks.
  *
  * @param WP_Post $source Elementor source post.
  * @return true|WP_Error
  */
 function clone_post_unsaved_changes_validate_elementor_document( $source ) {
-	if ( ! defined( 'ELEMENTOR_VERSION' ) || '4.2.3' !== ELEMENTOR_VERSION || ! class_exists( 'Elementor\\Plugin' ) ) {
-		return new WP_Error( 'clone_post_unsaved_changes_unsupported_elementor_version', __( 'Save As currently supports Elementor 4.2.3 only.', 'clone-post-unsaved-changes' ), array( 'status' => 400 ) );
+	if ( ! clone_post_unsaved_changes_elementor_version_supported() || ! class_exists( 'Elementor\\Plugin' ) ) {
+		return new WP_Error( 'clone_post_unsaved_changes_unsupported_elementor_version', __( 'Save As currently supports Elementor 4.2.x only.', 'clone-post-unsaved-changes' ), array( 'status' => 400 ) );
 	}
 
 	$documents = \Elementor\Plugin::instance()->documents;
@@ -1069,7 +1841,7 @@ function clone_post_unsaved_changes_clone_elementor_document( $source, $target_i
 		return new WP_Error( 'clone_post_unsaved_changes_adapter_failed', __( 'Elementor could not prepare the new draft.', 'clone-post-unsaved-changes' ), array( 'status' => 500 ) );
 	}
 
-	$source_fingerprint = clone_post_unsaved_changes_elementor_source_fingerprint( $source->ID );
+	$source_fingerprint = clone_post_unsaved_changes_source_fingerprint( $source->ID );
 	if ( is_wp_error( $source_fingerprint ) ) {
 		return $source_fingerprint;
 	}
@@ -1092,7 +1864,7 @@ function clone_post_unsaved_changes_clone_elementor_document( $source, $target_i
 	if ( is_wp_error( $target_payload ) ) {
 		return $target_payload;
 	}
-	$source_unchanged = clone_post_unsaved_changes_elementor_source_unchanged( $source->ID, $source_fingerprint );
+	$source_unchanged = clone_post_unsaved_changes_source_unchanged( $source->ID, $source_fingerprint );
 	if ( is_wp_error( $source_unchanged ) ) {
 		return $source_unchanged;
 	}
@@ -1109,7 +1881,7 @@ function clone_post_unsaved_changes_clone_elementor_document( $source, $target_i
 	if ( false === $css_updated ) {
 		return new WP_Error( 'clone_post_unsaved_changes_adapter_failed', __( 'Elementor could not generate the new draft stylesheet.', 'clone-post-unsaved-changes' ), array( 'status' => 500 ) );
 	}
-	$source_unchanged = clone_post_unsaved_changes_elementor_source_unchanged( $source->ID, $source_fingerprint );
+	$source_unchanged = clone_post_unsaved_changes_source_unchanged( $source->ID, $source_fingerprint );
 	if ( is_wp_error( $source_unchanged ) ) {
 		return $source_unchanged;
 	}
@@ -1133,7 +1905,10 @@ function clone_post_unsaved_changes_elementor_target_contains_payload( $target_i
 	$stored_settings = get_post_meta( $target_id, '_elementor_page_settings', true );
 	$stored_elements = is_string( $stored_elements ) ? json_decode( $stored_elements, true ) : $stored_elements;
 	$stored_settings = is_string( $stored_settings ) ? json_decode( $stored_settings, true ) : $stored_settings;
-	// Elementor 4.2.3 does not create _elementor_page_settings when the
+	if ( ( null === $stored_elements || '' === $stored_elements ) && empty( $payload['elements'] ) ) {
+		$stored_elements = array();
+	}
+	// Elementor 4.2.x does not create _elementor_page_settings when the
 	// document settings object is empty. Treat that representation as an empty
 	// object, but keep non-empty submitted settings fail-closed.
 	if ( ( null === $stored_settings || '' === $stored_settings ) && empty( $payload['settings'] ) ) {
@@ -1156,13 +1931,16 @@ function clone_post_unsaved_changes_elementor_target_contains_payload( $target_i
  */
 function clone_post_unsaved_changes_elementor_value_contains( $expected, $actual ) {
 	if ( ! is_array( $expected ) ) {
+		if ( ( is_int( $expected ) || is_float( $expected ) ) && ( is_int( $actual ) || is_float( $actual ) ) ) {
+			return (float) $expected === (float) $actual;
+		}
 		return $expected === $actual;
 	}
 	if ( ! is_array( $actual ) ) {
 		return false;
 	}
 
-	$is_list = array_keys( $expected ) === range( 0, count( $expected ) - 1 );
+	$is_list = ! empty( $expected ) && range( 0, count( $expected ) - 1 ) === array_keys( $expected );
 	if ( $is_list ) {
 		foreach ( $expected as $index => $value ) {
 			if ( ! array_key_exists( $index, $actual ) || ! clone_post_unsaved_changes_elementor_value_contains( $value, $actual[ $index ] ) ) {
@@ -1173,7 +1951,7 @@ function clone_post_unsaved_changes_elementor_value_contains( $expected, $actual
 	}
 
 	foreach ( $expected as $key => $value ) {
-		// These are editor-only Backbone model fields. Elementor 4.2.3
+		// These are editor-only Backbone model fields. Elementor 4.2.x
 		// intentionally strips them before writing _elementor_data.
 		if ( in_array( $key, array( 'isLocked', 'interactions', 'editSettings', 'defaultEditSettings' ), true ) ) {
 			continue;
@@ -1194,10 +1972,10 @@ function clone_post_unsaved_changes_elementor_value_contains( $expected, $actual
  * @param int $source_id Source post ID.
  * @return string|WP_Error
  */
-function clone_post_unsaved_changes_elementor_source_fingerprint( $source_id ) {
+function clone_post_unsaved_changes_source_fingerprint( $source_id ) {
 	$source = get_post( $source_id, ARRAY_A );
 	if ( ! is_array( $source ) ) {
-		return new WP_Error( 'clone_post_unsaved_changes_adapter_failed', __( 'The Elementor source could not be read safely.', 'clone-post-unsaved-changes' ), array( 'status' => 500 ) );
+		return new WP_Error( 'clone_post_unsaved_changes_adapter_failed', __( 'The source post could not be read safely.', 'clone-post-unsaved-changes' ), array( 'status' => 500 ) );
 	}
 
 	$meta = get_post_meta( $source_id );
@@ -1213,23 +1991,34 @@ function clone_post_unsaved_changes_elementor_source_fingerprint( $source_id ) {
 	}
 	ksort( $terms );
 
-	return hash( 'sha256', wp_json_encode( array( 'post' => $source, 'meta' => $meta, 'terms' => $terms ) ) );
+	$encoded = wp_json_encode(
+		array(
+			'post'  => $source,
+			'meta'  => $meta,
+			'terms' => $terms,
+		)
+	);
+	if ( false === $encoded ) {
+		return new WP_Error( 'clone_post_unsaved_changes_adapter_failed', __( 'The source post could not be fingerprinted safely.', 'clone-post-unsaved-changes' ), array( 'status' => 500 ) );
+	}
+
+	return hash( 'sha256', $encoded );
 }
 
 /**
- * Verify the source fingerprint after an Elementor target operation.
+ * Verify the source fingerprint after a target adapter operation.
  *
  * @param int    $source_id   Source post ID.
  * @param string $fingerprint Original source fingerprint.
  * @return true|WP_Error
  */
-function clone_post_unsaved_changes_elementor_source_unchanged( $source_id, $fingerprint ) {
-	$current = clone_post_unsaved_changes_elementor_source_fingerprint( $source_id );
+function clone_post_unsaved_changes_source_unchanged( $source_id, $fingerprint ) {
+	$current = clone_post_unsaved_changes_source_fingerprint( $source_id );
 	if ( is_wp_error( $current ) ) {
 		return $current;
 	}
 	if ( ! hash_equals( $fingerprint, $current ) ) {
-		return new WP_Error( 'clone_post_unsaved_changes_source_changed', __( 'The original Elementor document changed while the copy was being created.', 'clone-post-unsaved-changes' ), array( 'status' => 409 ) );
+		return new WP_Error( 'clone_post_unsaved_changes_source_changed', __( 'The original post changed while the copy was being created.', 'clone-post-unsaved-changes' ), array( 'status' => 409 ) );
 	}
 	return true;
 }
@@ -1245,9 +2034,9 @@ function clone_post_unsaved_changes_edit_url( $post_id, $editor ) {
 	if ( 'elementor' === $editor && class_exists( 'Elementor\\Plugin' ) ) {
 		$document = \Elementor\Plugin::instance()->documents->get( $post_id );
 		if ( is_object( $document ) && method_exists( $document, 'get_edit_url' ) ) {
-			return $document->get_edit_url();
+			return (string) $document->get_edit_url();
 		}
 	}
 
-	return get_edit_post_link( $post_id, 'raw' );
+	return (string) get_edit_post_link( $post_id, 'raw' );
 }

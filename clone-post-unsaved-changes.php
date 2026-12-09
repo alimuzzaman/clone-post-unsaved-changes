@@ -3,7 +3,7 @@
  * Plugin Name:       Clone Post with Unsaved Changes to a Draft
  * Plugin URI:        https://wordpress.org/plugins/clone-post-unsaved-changes/
  * Description:       Adds a "Save As" button to the block editor that clones the current post or page into a new draft.
- * Version:           1.0.3
+ * Version:           1.1.0
  * Requires at least: 6.6
  * Requires PHP:      7.4
  * Author:            Alimuzzaman Alim
@@ -20,6 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit; // Exit if accessed directly.
 }
 
+require_once plugin_dir_path( __FILE__ ) . 'includes/custom-tables.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/rest-controller.php';
 
 add_action( 'enqueue_block_editor_assets', 'clone_post_unsaved_changes_enqueue_block_editor_assets' );
@@ -34,6 +35,13 @@ add_action( 'elementor/editor/after_enqueue_scripts', 'clone_post_unsaved_change
  * @return void
  */
 function clone_post_unsaved_changes_enqueue_block_editor_assets() {
+	if ( function_exists( 'get_current_screen' ) ) {
+		$screen = get_current_screen();
+		if ( $screen && in_array( $screen->base, array( 'widgets', 'customize' ), true ) ) {
+			return;
+		}
+	}
+
 	$asset_path = plugin_dir_path( __FILE__ ) . 'build/index.asset.php';
 
 	// Bail quietly if the bundle hasn't been built yet (run `pnpm build`).
@@ -51,6 +59,12 @@ function clone_post_unsaved_changes_enqueue_block_editor_assets() {
 		true
 	);
 
+	wp_localize_script(
+		'clone-post-unsaved-changes-script',
+		'clonePostUnsavedChangesConfig',
+		clone_post_unsaved_changes_block_editor_config()
+	);
+
 	// Make the @wordpress/i18n strings (__/sprintf) in the bundle translatable.
 	wp_set_script_translations(
 		'clone-post-unsaved-changes-script',
@@ -60,7 +74,64 @@ function clone_post_unsaved_changes_enqueue_block_editor_assets() {
 }
 
 /**
- * Enqueue the narrowly version-gated Elementor Save As control.
+ * Compute server-authoritative eligibility hints for the current post screen.
+ *
+ * Does not fail on `auto-draft` so a newly created post can unlock Save As as
+ * soon as the user saves it without reloading the editor.
+ *
+ * @return array<string, mixed>
+ */
+function clone_post_unsaved_changes_block_editor_config() {
+	$post = get_post();
+	if ( ! $post instanceof WP_Post ) {
+		return array(
+			'canCloneCurrentPost' => true,
+		);
+	}
+
+	$type = get_post_type_object( $post->post_type );
+	$cap  = $type && ! empty( $type->cap->create_posts )
+		? $type->cap->create_posts
+		: ( $type ? $type->cap->edit_posts : 'edit_posts' );
+
+	$can_clone = true;
+	if ( ! $type || ! $type->show_in_rest || ! current_user_can( $cap ) ) {
+		$can_clone = false;
+	}
+
+	if ( $can_clone ) {
+		$supported_types = apply_filters( 'clone_post_unsaved_changes_supported_post_types', null, $post );
+		if ( null !== $supported_types ) {
+			$can_clone = is_array( $supported_types ) && in_array( $post->post_type, $supported_types, true );
+		} elseif ( ! $type->public ) {
+			$can_clone = false;
+		}
+	}
+
+	if ( $can_clone && in_array( $post->post_type, array( 'attachment', 'product_variation' ), true ) ) {
+		$can_clone = false;
+	}
+
+	if ( $can_clone && 'product' === $post->post_type ) {
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WooCommerce-owned hook.
+		$duplicate_cap = apply_filters( 'woocommerce_duplicate_product_capability', 'manage_woocommerce' );
+		$can_clone     = clone_post_unsaved_changes_woocommerce_is_available()
+			&& is_string( $duplicate_cap )
+			&& current_user_can( $duplicate_cap );
+	}
+
+	if ( $can_clone && ( 'elementor_library' === $post->post_type || metadata_exists( 'post', $post->ID, '_elementor_data' ) || metadata_exists( 'post', $post->ID, '_elementor_edit_mode' ) ) ) {
+		$can_clone = false;
+	}
+
+	return array(
+		'canCloneCurrentPost' => $can_clone,
+		'currentPostId'       => (int) $post->ID,
+	);
+}
+
+/**
+ * Enqueue the verified Elementor Save As control for supported document types.
  *
  * @return void
  */
@@ -68,12 +139,31 @@ function clone_post_unsaved_changes_enqueue_elementor_assets() {
 	$script = plugin_dir_path( __FILE__ ) . 'assets/elementor-editor.js';
 	$style  = plugin_dir_path( __FILE__ ) . 'assets/elementor-editor.css';
 
-	if ( ! file_exists( $script ) || ! defined( 'ELEMENTOR_VERSION' ) || '4.2.3' !== ELEMENTOR_VERSION ) {
+	if ( ! file_exists( $script ) || ! clone_post_unsaved_changes_elementor_version_supported() ) {
 		return;
 	}
+
+	// Only load on eligible Elementor wp-post / wp-page documents.
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only screen check matching Elementor's editor query parameter.
+	$post_id = isset( $_GET['post'] ) ? absint( $_GET['post'] ) : 0;
+	if ( $post_id ) {
+		$source    = get_post( $post_id );
+		$post_type = $source ? get_post_type_object( $source->post_type ) : null;
+		$cap       = $post_type && ! empty( $post_type->cap->create_posts )
+			? $post_type->cap->create_posts
+			: ( $post_type ? $post_type->cap->edit_posts : '' );
+
+		if ( ! $source || ! $post_type || '' === $cap || ! current_user_can( 'edit_post', $post_id ) || ! current_user_can( $cap ) ) {
+			return;
+		}
+		if ( is_wp_error( clone_post_unsaved_changes_validate_source( $source, $post_type, 'elementor' ) ) ) {
+			return;
+		}
+	}
+
 	$asset_version = (string) filemtime( $script );
 	if ( '' === $asset_version ) {
-		$asset_version = '1.0.3';
+		$asset_version = '1.1.0';
 	}
 
 	wp_enqueue_script(
@@ -87,16 +177,23 @@ function clone_post_unsaved_changes_enqueue_elementor_assets() {
 		'clone-post-unsaved-changes-elementor',
 		'clonePostUnsavedChangesElementor',
 		array(
-			'endpoint'              => esc_url_raw( rest_url( 'clone-post-unsaved-changes/v1/drafts' ) ),
-			'nonce'                 => wp_create_nonce( 'wp_rest' ),
-			'copyText'              => __( 'Save As', 'clone-post-unsaved-changes' ),
-			'dialogTitle'           => __( 'Save as draft', 'clone-post-unsaved-changes' ),
-			'draftTitleLabel'       => __( 'Draft title', 'clone-post-unsaved-changes' ),
-			'cancelText'            => __( 'Cancel', 'clone-post-unsaved-changes' ),
-			'errorText'             => __( 'Save As failed. The original document was not changed.', 'clone-post-unsaved-changes' ),
-			'snapshotErrorText'      => __( 'This Elementor document cannot be copied safely.', 'clone-post-unsaved-changes' ),
-			'untitledText'          => __( 'Untitled', 'clone-post-unsaved-changes' ),
-			'copySuffix'            => __( ' (Copy)', 'clone-post-unsaved-changes' ),
+			'endpoint'           => esc_url_raw( rest_url( 'clone-post-unsaved-changes/v1/drafts' ) ),
+			'nonce'              => wp_create_nonce( 'wp_rest' ),
+			'copyText'           => __( 'Save As', 'clone-post-unsaved-changes' ),
+			'creatingText'       => __( 'Creating…', 'clone-post-unsaved-changes' ),
+			'openingText'        => __( 'Opening…', 'clone-post-unsaved-changes' ),
+			'dialogTitle'        => __( 'Save as draft', 'clone-post-unsaved-changes' ),
+			'draftTitleLabel'    => __( 'Draft title', 'clone-post-unsaved-changes' ),
+			'openInNewTabLabel'  => __( 'Open new draft in a new tab', 'clone-post-unsaved-changes' ),
+			'openDraftText'      => __( 'Open draft', 'clone-post-unsaved-changes' ),
+			'openedInNewTabText' => __( 'Draft created and opened in a new tab.', 'clone-post-unsaved-changes' ),
+			'popupBlockedText'   => __( 'Draft created. Your browser blocked opening a new tab.', 'clone-post-unsaved-changes' ),
+			'closeText'          => __( 'Close', 'clone-post-unsaved-changes' ),
+			'cancelText'         => __( 'Cancel', 'clone-post-unsaved-changes' ),
+			'errorText'          => __( 'Save As failed. The original document was not changed.', 'clone-post-unsaved-changes' ),
+			'snapshotErrorText'  => __( 'This Elementor document cannot be copied safely.', 'clone-post-unsaved-changes' ),
+			'untitledText'       => __( 'Untitled', 'clone-post-unsaved-changes' ),
+			'copySuffix'         => __( ' (Copy)', 'clone-post-unsaved-changes' ),
 		)
 	);
 
