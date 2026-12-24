@@ -88,7 +88,7 @@ negative test.
 `tests/e2e/*.spec.ts` are Playwright specifications for the Gutenberg toolbar,
 Options-menu escape hatch, modal and skip-modal paths, redirect, and failure
 notice. `elementor-save-as.spec.ts` additionally exercises the real pinned
-Elementor 4.2.3 adapter when a source fixture is supplied. When WooCommerce's
+Elementor adapter (4.2 to 4.4) when a source fixture is supplied. When WooCommerce's
 native product APIs are installed, the runner creates one disposable simple
 product and temporarily forces the product post type through the block-editor
 capability filter to exercise the server adapter. It verifies the native

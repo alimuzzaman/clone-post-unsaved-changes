@@ -4,7 +4,7 @@ Tags: duplicate post, duplicate page, clone, copy, draft
 Requires at least: 6.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.1.0
+Stable tag: 1.1.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -14,7 +14,7 @@ Duplicate or clone any post or page into a new draft — including unsaved chang
 
 **Clone Post with Unsaved Changes to a Draft** adds a **Save As** button to the WordPress block editor. One click copies the post you are editing — including its unsaved changes — into a brand-new draft and opens it, so you can branch, version, or template your content without manually duplicating anything.
 
-It works with supported Gutenberg posts, pages, and public REST-enabled custom post types. The plugin copies saved core fields, registered taxonomies, and non-excluded post meta (preserving serialized data and custom fields from plugins like ACF, Yoast SEO, and Rank Math), then applies supported unsaved block-editor changes. Copies are always drafts. Elementor 4.2.x post/page documents have a separate version-gated adapter that mirrors Elementor's persistent document defaults, captures the unsaved editor snapshot before any save, verifies that Elementor persisted the complete snapshot, and writes it only to the new draft; other versions and document types fail closed. WooCommerce products use WooCommerce's native duplicate workflow only when a block-editor integration invokes the server adapter; classic Woo product screens, product variations, and unsaved Woo-specific fields remain outside this contract. Meta Box Custom Tables and ACF Custom Database Tables are copied via their native APIs when installed, and developers can register bespoke custom tables or lifecycle hooks via filters.
+It works with supported Gutenberg posts, pages, and public REST-enabled custom post types. The plugin copies saved core fields, registered taxonomies, and non-excluded post meta (preserving serialized data and custom fields from plugins like ACF, Yoast SEO, and Rank Math), then applies supported unsaved block-editor changes. Copies are always drafts. Elementor 4.2 to 4.4 post/page documents have a separate version-gated adapter that mirrors Elementor's persistent document defaults, captures the unsaved editor snapshot before any save, verifies that Elementor persisted the complete snapshot, and writes it only to the new draft; other versions and document types fail closed. WooCommerce products use WooCommerce's native duplicate workflow only when a block-editor integration invokes the server adapter; classic Woo product screens, product variations, and unsaved Woo-specific fields remain outside this contract. Meta Box Custom Tables and ACF Custom Database Tables are copied via their native APIs when installed, and developers can register bespoke custom tables or lifecycle hooks via filters.
 
 = Features =
 
@@ -62,7 +62,7 @@ Supported core post fields, registered taxonomies, and non-excluded saved post m
 
 = Does it support Elementor or WooCommerce products? =
 
-Elementor 4.2.x post/page documents use a separate, version-gated adapter. Save As mirrors Elementor's persistent-setting defaults, captures the current document container settings and element tree without invoking Elementor's `save_builder`/autosave request, writes the frozen data to a new draft through Elementor's document API, verifies the draft status, persisted element/settings payload, and CSS generation, and checks that the source post, meta, and taxonomy relationships did not change. Other Elementor versions and document types fail closed. WooCommerce products use WooCommerce's own CRUD duplicate workflow for saved product data; unsaved product-specific fields and the normal classic product editor are not claimed as supported.
+Elementor 4.2, 4.3, and 4.4 post/page documents use a separate, version-gated adapter. Save As mirrors Elementor's persistent-setting defaults, captures the current document container settings and element tree without invoking Elementor's `save_builder`/autosave request, writes the frozen data to a new draft through Elementor's document API, verifies the draft status, persisted element/settings payload, and CSS generation, and checks that the source post, meta, and taxonomy relationships did not change. Other Elementor versions and document types fail closed. WooCommerce products use WooCommerce's own CRUD duplicate workflow for saved product data; unsaved product-specific fields and the normal classic product editor are not claimed as supported.
 
 = I hid both buttons — how do I get them back? =
 
@@ -81,6 +81,10 @@ Development happens on GitHub. Bug reports, feature requests, and pull requests 
 3. The Save As action in the post sidebar.
 
 == Changelog ==
+
+= 1.1.1 =
+* Support Elementor 4.3 and 4.4: Save As now loads in the Elementor editor on versions 4.2 through 4.4 (it was limited to 4.2).
+* Show a version-neutral message when the installed Elementor version is not supported.
 
 = 1.1.0 =
 * Fix double-serialization and backslash loss when copying saved post metadata, preserve uninstantiated serialized PHP objects raw, deduplicate `save_post`-initialized meta, and diff dirty block-editor meta keys so unrelated third-party meta no longer blocks Save As.
@@ -112,6 +116,9 @@ Development happens on GitHub. Bug reports, feature requests, and pull requests 
 * Initial release.
 
 == Upgrade Notice ==
+
+= 1.1.1 =
+Restores Save As in the Elementor editor on Elementor 4.3 and 4.4.
 
 = 1.1.0 =
 Fixes serialized/backslash meta corruption and dirty-meta blocking, copies non-excluded post meta safely, adds Meta Box/ACF/TEC custom-table cloning, WPML/Polylang sync, Open in New Tab, Command Palette support, Multisite uninstall cleanup, and security/a11y/editor UX hardening.

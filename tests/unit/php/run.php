@@ -789,5 +789,17 @@ clone_unit_test(
 	}
 );
 
+clone_unit_test(
+	'Elementor adapter accepts only the minor versions it was run against',
+	static function () {
+		foreach ( array( '4.2.0', '4.2.4', '4.3.6', '4.4.4', '4.4.99' ) as $version ) {
+			clone_unit_assert( clone_post_unsaved_changes_elementor_version_in_verified_range( $version ), "Elementor {$version} accepted" );
+		}
+		foreach ( array( '3.35.0', '4.1.9', '4.5.0', '5.0.0', '', null, 4.4 ) as $version ) {
+			clone_unit_assert( ! clone_post_unsaved_changes_elementor_version_in_verified_range( $version ), 'Elementor ' . var_export( $version, true ) . ' rejected' );
+		}
+	}
+);
+
 fwrite( STDOUT, sprintf( "\nPHP Unit Summary: %d passed, %d failed\n", $clone_unit_passed, $clone_unit_failed ) );
 exit( $clone_unit_failed > 0 ? 1 : 0 );
