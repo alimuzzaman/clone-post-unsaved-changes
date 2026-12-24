@@ -127,7 +127,7 @@ test.describe( 'Explicitly unsupported generic-editor boundaries', () => {
 		test.info().annotations.push( {
 			type: 'blocked',
 			description:
-				'Elementor documents require the version-pinned Elementor 4.2.x adapter and must be rejected when invoked with editor=block.',
+				'Elementor documents require the version-gated Elementor adapter and must be rejected when invoked with editor=block.',
 		} );
 		const sourceId = process.env.CLONE_CONTRACT_ELEMENTOR_SOURCE_ID;
 		if ( ! baseURL || ( ! storageState && ! loginURL ) || ! sourceId ) {

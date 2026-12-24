@@ -3,7 +3,7 @@
  * Plugin Name:       Clone Post with Unsaved Changes to a Draft
  * Plugin URI:        https://wordpress.org/plugins/clone-post-unsaved-changes/
  * Description:       Adds a "Save As" button to the block editor that clones the current post or page into a new draft.
- * Version:           1.1.0
+ * Version:           1.1.1
  * Requires at least: 6.6
  * Requires PHP:      7.4
  * Author:            Alimuzzaman Alim
@@ -19,6 +19,8 @@
 if ( ! defined( 'ABSPATH' ) ) {
 	exit; // Exit if accessed directly.
 }
+
+define( 'CLONE_POST_UNSAVED_CHANGES_VERSION', '1.1.1' );
 
 require_once plugin_dir_path( __FILE__ ) . 'includes/custom-tables.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/rest-controller.php';
@@ -163,7 +165,7 @@ function clone_post_unsaved_changes_enqueue_elementor_assets() {
 
 	$asset_version = (string) filemtime( $script );
 	if ( '' === $asset_version ) {
-		$asset_version = '1.1.0';
+		$asset_version = CLONE_POST_UNSAVED_CHANGES_VERSION;
 	}
 
 	wp_enqueue_script(

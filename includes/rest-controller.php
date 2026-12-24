@@ -1761,6 +1761,19 @@ function clone_post_unsaved_changes_canonicalize( $value ) {
 }
 
 /**
+ * Check whether an Elementor version string is inside the range the adapter
+ * was run against (the editor E2E spec passes on 4.2.4, 4.3.6 and 4.4.4).
+ *
+ * @param mixed $version Elementor version string.
+ * @return bool
+ */
+function clone_post_unsaved_changes_elementor_version_in_verified_range( $version ) {
+	return is_string( $version )
+		&& version_compare( $version, '4.2.0', '>=' )
+		&& version_compare( $version, '4.5.0', '<' );
+}
+
+/**
  * Check whether the installed Elementor version is within the verified adapter range.
  *
  * @return bool
@@ -1769,8 +1782,7 @@ function clone_post_unsaved_changes_elementor_version_supported() {
 	if ( ! defined( 'ELEMENTOR_VERSION' ) || ! is_string( ELEMENTOR_VERSION ) ) {
 		return false;
 	}
-	$supported = version_compare( ELEMENTOR_VERSION, '4.2.0', '>=' )
-		&& version_compare( ELEMENTOR_VERSION, '4.3.0', '<' );
+	$supported = clone_post_unsaved_changes_elementor_version_in_verified_range( ELEMENTOR_VERSION );
 
 	/**
 	 * Filter whether the active Elementor version is accepted by the Elementor Save As adapter.
@@ -1795,7 +1807,7 @@ function clone_post_unsaved_changes_elementor_version_supported() {
  */
 function clone_post_unsaved_changes_validate_elementor_document( $source ) {
 	if ( ! clone_post_unsaved_changes_elementor_version_supported() || ! class_exists( 'Elementor\\Plugin' ) ) {
-		return new WP_Error( 'clone_post_unsaved_changes_unsupported_elementor_version', __( 'Save As currently supports Elementor 4.2.x only.', 'clone-post-unsaved-changes' ), array( 'status' => 400 ) );
+		return new WP_Error( 'clone_post_unsaved_changes_unsupported_elementor_version', __( 'Save As does not support this Elementor version yet.', 'clone-post-unsaved-changes' ), array( 'status' => 400 ) );
 	}
 
 	$documents = \Elementor\Plugin::instance()->documents;
@@ -1908,7 +1920,7 @@ function clone_post_unsaved_changes_elementor_target_contains_payload( $target_i
 	if ( ( null === $stored_elements || '' === $stored_elements ) && empty( $payload['elements'] ) ) {
 		$stored_elements = array();
 	}
-	// Elementor 4.2.x does not create _elementor_page_settings when the
+	// Elementor does not create _elementor_page_settings when the
 	// document settings object is empty. Treat that representation as an empty
 	// object, but keep non-empty submitted settings fail-closed.
 	if ( ( null === $stored_settings || '' === $stored_settings ) && empty( $payload['settings'] ) ) {
@@ -1951,7 +1963,7 @@ function clone_post_unsaved_changes_elementor_value_contains( $expected, $actual
 	}
 
 	foreach ( $expected as $key => $value ) {
-		// These are editor-only Backbone model fields. Elementor 4.2.x
+		// These are editor-only Backbone model fields. Elementor
 		// intentionally strips them before writing _elementor_data.
 		if ( in_array( $key, array( 'isLocked', 'interactions', 'editSettings', 'defaultEditSettings' ), true ) ) {
 			continue;

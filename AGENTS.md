@@ -4,7 +4,7 @@ This file provides guidance to coding agents when working with code in this repo
 
 ## What this is
 
-A WordPress plugin (**"Clone Post with Unsaved Changes to a Draft"**, slug/text-domain `clone-post-unsaved-changes`) that adds a **"Save As"** button to the Gutenberg block editor (plus a verified Elementor `4.2.x` adapter and a server-side WooCommerce adapter). Clicking it clones the current post/page — including unsaved edits — into a new **draft** via a dedicated authenticated REST endpoint (`POST /clone-post-unsaved-changes/v1/drafts`), then opens the new draft in the current or a new tab. The action is exposed in the header toolbar, the post sidebar, the editor's ⋮ (Options) menu, and the Command Palette (`Ctrl/⌘ + K`).
+A WordPress plugin (**"Clone Post with Unsaved Changes to a Draft"**, slug/text-domain `clone-post-unsaved-changes`) that adds a **"Save As"** button to the Gutenberg block editor (plus a verified Elementor `4.2`–`4.4` adapter and a server-side WooCommerce adapter). Clicking it clones the current post/page — including unsaved edits — into a new **draft** via a dedicated authenticated REST endpoint (`POST /clone-post-unsaved-changes/v1/drafts`), then opens the new draft in the current or a new tab. The action is exposed in the header toolbar, the post sidebar, the editor's ⋮ (Options) menu, and the Command Palette (`Ctrl/⌘ + K`).
 
 ## Commands
 
@@ -25,9 +25,9 @@ A `pnpm-lock.yaml` is committed; use `pnpm`.
 
 ## Architecture
 
-1. **`clone-post-unsaved-changes.php`** — Plugin entry point. Requires `includes/custom-tables.php` and `includes/rest-controller.php`. On `enqueue_block_editor_assets` it loads `build/index.js` (reading `build/index.asset.php`), passes server-side eligibility hints (`clonePostUnsavedChangesConfig`), and wires JS translations via `wp_set_script_translations()`. Also enqueues `assets/elementor-editor.{js,css}` on verified Elementor `4.2.x` `wp-post`/`wp-page` screens.
+1. **`clone-post-unsaved-changes.php`** — Plugin entry point. Requires `includes/custom-tables.php` and `includes/rest-controller.php`. On `enqueue_block_editor_assets` it loads `build/index.js` (reading `build/index.asset.php`), passes server-side eligibility hints (`clonePostUnsavedChangesConfig`), and wires JS translations via `wp_set_script_translations()`. Also enqueues `assets/elementor-editor.{js,css}` on verified Elementor `4.2`–`4.4` `wp-post`/`wp-page` screens.
 2. **`uninstall.php`** — Removes `clone_post_unsaved_changes_*` idempotency options and clears `clone_post_unsaved_changes_expire_idempotency` cron events on plugin deletion.
-3. **`includes/rest-controller.php`** — Registers `POST /clone-post-unsaved-changes/v1/drafts` with capability checks, user-scoped request-ID idempotency (short in-progress TTL + 24h retention), Yoast-style saved meta copying (`maybe_unserialize` + `wp_slash` + wildcard excludelist) paired with strict REST-only client meta overlay validation, Elementor `4.2.x` document/CSS adapter, WooCommerce native duplicate adapter, and PHP lifecycle hooks.
+3. **`includes/rest-controller.php`** — Registers `POST /clone-post-unsaved-changes/v1/drafts` with capability checks, user-scoped request-ID idempotency (short in-progress TTL + 24h retention), Yoast-style saved meta copying (`maybe_unserialize` + `wp_slash` + wildcard excludelist) paired with strict REST-only client meta overlay validation, Elementor `4.2`–`4.4` document/CSS adapter, WooCommerce native duplicate adapter, and PHP lifecycle hooks.
 4. **`includes/custom-tables.php`** — Copies custom-table data inside the draft rollback boundary: built-in Meta Box (`MB_Custom_Table_API`), ACF Custom Database Tables, and The Events Calendar v6+ (`tribe_events`) adapters, declarative `clone_post_unsaved_changes_custom_tables` registry (with toggle/group filters `enable_*_custom_tables`, `acf_group_uses_custom_table`), and `clone_post_unsaved_changes_clone_custom_data` filter. Also remember `clone_post_unsaved_changes_excluded_taxonomies` in `rest-controller.php`.
 5. **`src/`** — Block editor UI in TypeScript/TSX:
    - `index.tsx` — entry; `registerPlugin('clone-post-unsaved-changes', …)`.

@@ -62,6 +62,8 @@ jobs:
                     assert.ok(tag, "Missing release tag");
                     assert.equal(tag, pkg, `Tag (${tag}) !== package.json (${pkg})`);
                     assert.equal(tag, php, `Tag (${tag}) !== PHP header (${php})`);
+                    const constant = fs.readFileSync("clone-post-unsaved-changes.php", "utf8").match(/CLONE_POST_UNSAVED_CHANGES_VERSION\W+([0-9.]+)/)?.[1];
+                    assert.equal(tag, constant, `Tag (${tag}) !== PHP version constant (${constant})`);
                     assert.equal(tag, readme, `Tag (${tag}) !== readme.txt (${readme})`);
                   '
 

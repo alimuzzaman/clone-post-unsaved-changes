@@ -110,14 +110,14 @@ function coreSnapshot( post: RestPost ) {
 	};
 }
 
-test.describe( 'Elementor 4.2.x Save As contract', () => {
+test.describe( 'Elementor Save As contract', () => {
 	test( 'copies the frozen editor snapshot without autosaving the source', async ( {
 		page,
 	} ) => {
 		if ( ! baseURL || ! sourceId || ( ! storageState && ! loginURL ) ) {
 			test.skip(
 				true,
-				'Set WP_BASE_URL, WP_LOGIN_URL (or WP_STORAGE_STATE), and CLONE_CONTRACT_ELEMENTOR_SOURCE_ID for an authenticated Elementor 4.2.x fixture.'
+				'Set WP_BASE_URL, WP_LOGIN_URL (or WP_STORAGE_STATE), and CLONE_CONTRACT_ELEMENTOR_SOURCE_ID for an authenticated Elementor 4.2–4.4 fixture.'
 			);
 		}
 		await authenticate( page );
