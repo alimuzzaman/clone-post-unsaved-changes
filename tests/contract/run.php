@@ -1588,6 +1588,21 @@ function clone_contract_run( $state ) {
 			is_wp_error( $list_disabled ) ? $list_disabled->get_error_code() : $list_disabled
 		);
 		clone_contract_assert( $result, 'refused list copies create no posts', clone_contract_count_posts() === $list_count_before, null );
+
+		if ( function_exists( 'clone_post_unsaved_changes_copy_saved_posts' ) ) {
+			$batch = clone_post_unsaved_changes_copy_saved_posts( array( (int) $state['source_id'], (string) $state['source_id'], PHP_INT_MAX ) );
+			foreach ( $batch['created'] as $batch_target_id ) {
+				$result['target_ids'][] = (int) $batch_target_id;
+			}
+			clone_contract_assert(
+				$result,
+				'batch copy copies each source once and reports failures per ID',
+				array( (int) $state['source_id'] ) === array_keys( $batch['created'] )
+					&& array( PHP_INT_MAX ) === array_keys( $batch['errors'] )
+					&& 'draft' === get_post_status( reset( $batch['created'] ) ),
+				$batch
+			);
+		}
 	}
 
 	return $result;

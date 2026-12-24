@@ -4,7 +4,7 @@ Tags: duplicate post, duplicate page, clone, copy, draft
 Requires at least: 6.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.3.0
+Stable tag: 1.4.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -22,6 +22,7 @@ It works with supported Gutenberg posts, pages, and public REST-enabled custom p
 * Optionally add a **Save As** button to the post sidebar from the dialog (hidden by default to keep the sidebar clutter-free), plus always-available access in the editor's **⋮ (Options)** menu and the **Command Palette** (`Ctrl/⌘ + K`).
 * **Copy to new draft** link under each post on the Posts, Pages and custom post type list screens, plus a **Copy to new drafts** bulk action, for copying saved posts without opening the editor.
 * **Copy to new draft** in the admin bar when you view a post on the site: one click copies it and opens the new draft.
+* **WP-CLI**: `wp clone-post-unsaved-changes copy <id>... --user=<user>` copies saved posts into drafts from the command line.
 * A confirmation dialog lets you set the new draft's title before copying (press **Enter** to submit immediately).
 * Smart copy titles avoid stacked suffixes — `(Copy)` automatically increments to `(Copy 2)`, `(Copy 3)`, and so on.
 * **"Open new draft in a new tab"** lets you branch your unsaved edits without leaving the original editor tab.
@@ -70,6 +71,10 @@ Elementor 4.2, 4.3, and 4.4 post/page documents use a separate, version-gated ad
 
 Yes. On the Posts, Pages or a custom post type list screen, hover a post and click **Copy to new draft**, or select several posts and choose **Copy to new drafts** from the Bulk actions menu. When viewing a post on the site, **Copy to new draft** is also in the admin bar. This copies the saved post; unsaved changes exist only in an open editor, so use **Save As** there.
 
+= Can I copy posts with WP-CLI? =
+
+Yes. Run `wp clone-post-unsaved-changes copy 42 --user=editor` to copy post 42 into a new draft owned by that user. Pass several IDs to copy several posts, and `--porcelain` to print only the new draft IDs. The user needs the same permissions as for the **Copy to new draft** link.
+
 = I hid both buttons — how do I get them back? =
 
 Open the editor's **⋮ (Options)** menu and choose **Save As** (or **⋮ (Options) → Panels** in WordPress 7.2+); that item is always available. Uncheck the "Hide" options in the dialog.
@@ -87,6 +92,9 @@ Development happens on GitHub. Bug reports, feature requests, and pull requests 
 3. The Save As action in the post sidebar.
 
 == Changelog ==
+
+= 1.4.0 =
+* New: WP-CLI command `wp clone-post-unsaved-changes copy <id>... --user=<user>` copies one or more saved posts into new drafts. Add `--porcelain` to print only the new draft IDs.
 
 = 1.3.0 =
 * New: "Copy to new draft" link in the admin bar when viewing a post, page or custom post type entry. It copies the saved post and opens the new draft.
@@ -131,6 +139,9 @@ Development happens on GitHub. Bug reports, feature requests, and pull requests 
 * Initial release.
 
 == Upgrade Notice ==
+
+= 1.4.0 =
+Adds a WP-CLI command to copy saved posts into new drafts.
 
 = 1.3.0 =
 Adds a "Copy to new draft" link to the admin bar and a filter to turn the copy actions off.
