@@ -1,0 +1,308 @@
+<?php
+/**
+ * "Copy to new draft" row and bulk actions for the post list screens.
+ *
+ * These actions copy the saved post through the same server path as the
+ * editor's Save As button, with no unsaved overlay.
+ *
+ * @package ClonePostUnsavedChanges
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+add_filter( 'post_row_actions', 'clone_post_unsaved_changes_row_actions', 10, 2 );
+add_filter( 'page_row_actions', 'clone_post_unsaved_changes_row_actions', 10, 2 );
+add_action( 'admin_action_clone_post_unsaved_changes_copy', 'clone_post_unsaved_changes_handle_row_copy' );
+add_action( 'current_screen', 'clone_post_unsaved_changes_register_bulk_action' );
+add_action( 'admin_notices', 'clone_post_unsaved_changes_render_list_notice' );
+
+/**
+ * Build the default title for a copy, without stacking "(Copy)" suffixes.
+ *
+ * Mirrors `buildCopyTitle()` in `src/title.ts`: "Hello" becomes "Hello (Copy)",
+ * "Hello (Copy)" becomes "Hello (Copy 2)", and so on.
+ *
+ * @param string $title Source post title.
+ * @return string
+ */
+function clone_post_unsaved_changes_build_copy_title( $title ) {
+	$trimmed = trim( (string) $title );
+	if ( '' === $trimmed ) {
+		return __( '(Copy)', 'clone-post-unsaved-changes' );
+	}
+
+	$copy_word = __( 'Copy', 'clone-post-unsaved-changes' );
+	$pattern   = '/^(.*?)\s*[\(（]' . preg_quote( $copy_word, '/' ) . '(?:\s+(\d+))?[\)）]$/iu';
+	if ( 1 === preg_match( $pattern, $trimmed, $match ) ) {
+		$base   = trim( $match[1] );
+		$parsed = isset( $match[2] ) && '' !== $match[2] ? (int) $match[2] : 1;
+		$next   = $parsed >= 1 ? $parsed + 1 : 2;
+		if ( '' === $base ) {
+			/* translators: %d: copy sequence number, starting at 2. */
+			return sprintf( __( '(Copy %d)', 'clone-post-unsaved-changes' ), $next );
+		}
+		/* translators: 1: original post title, 2: copy sequence number starting at 2. */
+		return sprintf( __( '%1$s (Copy %2$d)', 'clone-post-unsaved-changes' ), $base, $next );
+	}
+
+	/* translators: %s: the original post title. */
+	return sprintf( __( '%s (Copy)', 'clone-post-unsaved-changes' ), $trimmed );
+}
+
+/**
+ * Check whether the current user can copy a saved post from a list screen.
+ *
+ * Uses the same capability and source rules as the block-editor Save As
+ * button, so Elementor documents and non-block-editor post types are left out.
+ *
+ * @param WP_Post|null $post Candidate source post.
+ * @return true|WP_Error
+ */
+function clone_post_unsaved_changes_can_copy_saved_post( $post ) {
+	if ( ! $post instanceof WP_Post ) {
+		return new WP_Error(
+			'clone_post_unsaved_changes_forbidden_source',
+			__( 'You cannot copy this post.', 'clone-post-unsaved-changes' ),
+			array( 'status' => 404 )
+		);
+	}
+
+	$allowed = clone_post_unsaved_changes_user_can_copy( $post->ID );
+	if ( is_wp_error( $allowed ) ) {
+		return $allowed;
+	}
+
+	return clone_post_unsaved_changes_validate_source( $post, get_post_type_object( $post->post_type ), 'block' );
+}
+
+/**
+ * Copy a saved post into a new draft owned by the current user.
+ *
+ * @param int $source_id Source post ID.
+ * @return int|WP_Error New draft ID.
+ */
+function clone_post_unsaved_changes_copy_saved_post( $source_id ) {
+	$source   = get_post( absint( $source_id ) );
+	$eligible = clone_post_unsaved_changes_can_copy_saved_post( $source );
+	if ( is_wp_error( $eligible ) ) {
+		return $eligible;
+	}
+
+	$valid = array(
+		'source_id'  => (int) $source->ID,
+		'request_id' => wp_generate_uuid4(),
+		'copy_title' => clone_post_unsaved_changes_build_copy_title( $source->post_title ),
+		'editor'     => 'block',
+		'edited'     => array(),
+	);
+
+	return clone_post_unsaved_changes_run_clone( $source, $valid, 'product' === $source->post_type ? 'woocommerce' : 'core' );
+}
+
+/**
+ * Add the "Copy to new draft" link to a post row.
+ *
+ * @param array<string, string> $actions Row action links.
+ * @param WP_Post               $post    Row post.
+ * @return array<string, string>
+ */
+function clone_post_unsaved_changes_row_actions( $actions, $post ) {
+	if ( ! is_array( $actions ) || is_wp_error( clone_post_unsaved_changes_can_copy_saved_post( $post ) ) ) {
+		return $actions;
+	}
+
+	$url = wp_nonce_url(
+		add_query_arg(
+			array(
+				'action' => 'clone_post_unsaved_changes_copy',
+				'post'   => $post->ID,
+			),
+			admin_url( 'admin.php' )
+		),
+		'clone_post_unsaved_changes_copy_' . $post->ID
+	);
+
+	$actions['clone_post_unsaved_changes_copy'] = sprintf(
+		'<a href="%1$s" aria-label="%2$s">%3$s</a>',
+		esc_url( $url ),
+		/* translators: %s: post title. */
+		esc_attr( sprintf( __( 'Copy &#8220;%s&#8221; to a new draft', 'clone-post-unsaved-changes' ), _draft_or_post_title( $post ) ) ),
+		esc_html__( 'Copy to new draft', 'clone-post-unsaved-changes' )
+	);
+
+	return $actions;
+}
+
+/**
+ * Return the list screen URL to send the user back to after a copy.
+ *
+ * @param string $post_type Post type of the copied post.
+ * @return string
+ */
+function clone_post_unsaved_changes_list_sendback( $post_type ) {
+	$fallback = add_query_arg( 'post_type', $post_type, admin_url( 'edit.php' ) );
+	$sendback = wp_get_referer();
+	if ( ! $sendback || false === strpos( $sendback, 'edit.php' ) ) {
+		$sendback = $fallback;
+	}
+
+	return remove_query_arg( array( 'trashed', 'untrashed', 'deleted', 'locked', 'ids' ), $sendback );
+}
+
+/**
+ * Handle the single-row "Copy to new draft" link.
+ *
+ * @return void
+ */
+function clone_post_unsaved_changes_handle_row_copy() {
+	$source_id = isset( $_GET['post'] ) ? absint( $_GET['post'] ) : 0;
+	check_admin_referer( 'clone_post_unsaved_changes_copy_' . $source_id );
+
+	$source = get_post( $source_id );
+	$result = clone_post_unsaved_changes_copy_saved_post( $source_id );
+
+	clone_post_unsaved_changes_store_list_notice(
+		is_wp_error( $result ) ? array() : array( (int) $result ),
+		is_wp_error( $result ) ? array( $result->get_error_message() ) : array()
+	);
+
+	wp_safe_redirect( clone_post_unsaved_changes_list_sendback( $source ? $source->post_type : 'post' ) );
+	exit;
+}
+
+/**
+ * Register the bulk action on list screens of supported post types.
+ *
+ * @param WP_Screen $screen Current admin screen.
+ * @return void
+ */
+function clone_post_unsaved_changes_register_bulk_action( $screen ) {
+	if ( ! $screen instanceof WP_Screen || 'edit' !== $screen->base || '' === (string) $screen->post_type ) {
+		return;
+	}
+	$type = get_post_type_object( $screen->post_type );
+	$cap  = $type && ! empty( $type->cap->create_posts )
+		? $type->cap->create_posts
+		: ( $type ? $type->cap->edit_posts : '' );
+	if ( ! $type || '' === $cap || ! current_user_can( $cap ) ) {
+		return;
+	}
+
+	add_filter( 'bulk_actions-' . $screen->id, 'clone_post_unsaved_changes_bulk_actions' );
+	add_filter( 'handle_bulk_actions-' . $screen->id, 'clone_post_unsaved_changes_handle_bulk_copy', 10, 3 );
+}
+
+/**
+ * Add "Copy to new drafts" to the bulk actions menu.
+ *
+ * @param array<string, mixed> $actions Bulk actions.
+ * @return array<string, mixed>
+ */
+function clone_post_unsaved_changes_bulk_actions( $actions ) {
+	// The Trash view lists posts that cannot be copied.
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only view check.
+	if ( is_array( $actions ) && ( ! isset( $_GET['post_status'] ) || 'trash' !== $_GET['post_status'] ) ) {
+		// Not the row action's name: admin.php fires `admin_action_{action}` on
+		// list screens too, which would run the single-copy handler here.
+		$actions['clone_post_unsaved_changes_bulk_copy'] = __( 'Copy to new drafts', 'clone-post-unsaved-changes' );
+	}
+
+	return $actions;
+}
+
+/**
+ * Copy every selected post. WordPress verifies the bulk nonce before this runs.
+ *
+ * @param string $sendback Redirect URL.
+ * @param string $action   Selected bulk action.
+ * @param int[]  $post_ids Selected post IDs.
+ * @return string
+ */
+function clone_post_unsaved_changes_handle_bulk_copy( $sendback, $action, $post_ids ) {
+	if ( 'clone_post_unsaved_changes_bulk_copy' !== $action ) {
+		return $sendback;
+	}
+
+	$created = array();
+	$errors  = array();
+	foreach ( array_unique( array_map( 'absint', (array) $post_ids ) ) as $post_id ) {
+		$result = clone_post_unsaved_changes_copy_saved_post( $post_id );
+		if ( is_wp_error( $result ) ) {
+			$errors[] = $result->get_error_message();
+		} else {
+			$created[] = (int) $result;
+		}
+	}
+	clone_post_unsaved_changes_store_list_notice( $created, $errors );
+
+	return $sendback;
+}
+
+/**
+ * Keep the outcome of a list copy for the next page load of the same user.
+ *
+ * @param int[]    $created New draft IDs.
+ * @param string[] $errors  Error messages for posts that were not copied.
+ * @return void
+ */
+function clone_post_unsaved_changes_store_list_notice( $created, $errors ) {
+	set_transient(
+		'clone_post_unsaved_changes_notice_' . get_current_user_id(),
+		array(
+			'created' => array_values( array_map( 'absint', $created ) ),
+			'errors'  => array_values( array_unique( array_map( 'strval', $errors ) ) ),
+			'failed'  => count( $errors ),
+		),
+		MINUTE_IN_SECONDS
+	);
+}
+
+/**
+ * Show the outcome of the last list copy once.
+ *
+ * @return void
+ */
+function clone_post_unsaved_changes_render_list_notice() {
+	$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+	if ( ! $screen || 'edit' !== $screen->base ) {
+		return;
+	}
+	$key    = 'clone_post_unsaved_changes_notice_' . get_current_user_id();
+	$notice = get_transient( $key );
+	if ( ! is_array( $notice ) ) {
+		return;
+	}
+	delete_transient( $key );
+
+	$created = isset( $notice['created'] ) && is_array( $notice['created'] ) ? array_filter( array_map( 'get_post', $notice['created'] ) ) : array();
+	$errors  = isset( $notice['errors'] ) && is_array( $notice['errors'] ) ? $notice['errors'] : array();
+	$failed  = isset( $notice['failed'] ) ? absint( $notice['failed'] ) : count( $errors );
+
+	if ( 1 === count( $created ) ) {
+		$draft = reset( $created );
+		printf(
+			'<div class="notice notice-success is-dismissible"><p>%1$s <a href="%2$s">%3$s</a></p></div>',
+			/* translators: %s: title of the new draft. */
+			esc_html( sprintf( __( 'Draft created: %s.', 'clone-post-unsaved-changes' ), _draft_or_post_title( $draft ) ) ),
+			esc_url( (string) get_edit_post_link( $draft->ID, 'raw' ) ),
+			esc_html__( 'Edit draft', 'clone-post-unsaved-changes' )
+		);
+	} elseif ( count( $created ) > 1 ) {
+		printf(
+			'<div class="notice notice-success is-dismissible"><p>%s</p></div>',
+			/* translators: %d: number of drafts created. */
+			esc_html( sprintf( _n( '%d draft created.', '%d drafts created.', count( $created ), 'clone-post-unsaved-changes' ), count( $created ) ) )
+		);
+	}
+
+	if ( $failed > 0 ) {
+		printf(
+			'<div class="notice notice-error is-dismissible"><p>%1$s %2$s</p></div>',
+			/* translators: %d: number of posts that were not copied. */
+			esc_html( sprintf( _n( '%d post could not be copied.', '%d posts could not be copied.', $failed, 'clone-post-unsaved-changes' ), $failed ) ),
+			esc_html( implode( ' ', $errors ) )
+		);
+	}
+}

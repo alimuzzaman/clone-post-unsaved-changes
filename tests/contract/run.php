@@ -1543,6 +1543,41 @@ function clone_contract_run( $state ) {
 		);
 	}
 
+	// List-screen copy: the saved post goes through the same clone path, with
+	// no unsaved overlay and a generated "(Copy)" title.
+	if ( function_exists( 'clone_post_unsaved_changes_copy_saved_post' ) ) {
+		wp_set_current_user( (int) $state['user_id'] );
+		$list_source_before = clone_contract_snapshot( (int) $state['source_id'] );
+		$list_source        = get_post( (int) $state['source_id'] );
+		$list_target_id     = clone_post_unsaved_changes_copy_saved_post( (int) $state['source_id'] );
+		$list_ok            = is_int( $list_target_id ) && $list_target_id > 0;
+		if ( $list_ok ) {
+			$result['target_ids'][] = $list_target_id;
+		}
+		$list_target = $list_ok ? get_post( $list_target_id ) : null;
+		clone_contract_assert( $result, 'list copy returns a new draft ID', $list_ok && $list_target_id !== (int) $state['source_id'], $list_target_id );
+		clone_contract_assert( $result, 'list copy creates a draft', $list_target && 'draft' === $list_target->post_status, $list_target ? $list_target->post_status : null );
+		clone_contract_assert(
+			$result,
+			'list copy keeps saved content and gets a (Copy) title',
+			$list_target
+				&& $list_target->post_content === $list_source->post_content
+				&& clone_post_unsaved_changes_build_copy_title( $list_source->post_title ) === $list_target->post_title,
+			$list_target ? $list_target->post_title : null
+		);
+		clone_contract_assert( $result, 'list copy is owned by the current user', $list_target && (int) $list_target->post_author === (int) $state['user_id'], null );
+		clone_contract_assert( $result, 'list copy leaves the source unchanged', clone_contract_snapshot( (int) $state['source_id'] ) === $list_source_before, null );
+
+		$list_count_before = clone_contract_count_posts();
+		wp_set_current_user( 0 );
+		$list_denied = clone_post_unsaved_changes_copy_saved_post( (int) $state['source_id'] );
+		wp_set_current_user( (int) $state['user_id'] );
+		clone_contract_assert( $result, 'list copy is refused without edit capability', is_wp_error( $list_denied ), is_wp_error( $list_denied ) ? $list_denied->get_error_code() : $list_denied );
+		$list_missing = clone_post_unsaved_changes_copy_saved_post( PHP_INT_MAX );
+		clone_contract_assert( $result, 'list copy is refused for a missing post', is_wp_error( $list_missing ), null );
+		clone_contract_assert( $result, 'refused list copies create no posts', clone_contract_count_posts() === $list_count_before, null );
+	}
+
 	return $result;
 }
 

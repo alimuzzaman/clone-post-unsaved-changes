@@ -486,6 +486,7 @@ function wp_delete_post( $post_id, $force_delete = false ) {
 
 require_once __DIR__ . '/../../../includes/custom-tables.php';
 require_once __DIR__ . '/../../../includes/rest-controller.php';
+require_once __DIR__ . '/../../../includes/list-actions.php';
 
 $clone_unit_passed = 0;
 $clone_unit_failed = 0;
@@ -797,6 +798,29 @@ clone_unit_test(
 		}
 		foreach ( array( '3.35.0', '4.1.9', '4.5.0', '5.0.0', '', null, 4.4 ) as $version ) {
 			clone_unit_assert( ! clone_post_unsaved_changes_elementor_version_in_verified_range( $version ), 'Elementor ' . var_export( $version, true ) . ' rejected' );
+		}
+	}
+);
+
+clone_unit_test(
+	'List copy title matches the editor copy-title rules',
+	static function () {
+		$cases = array(
+			'Hello'           => 'Hello (Copy)',
+			'Hello (Copy)'    => 'Hello (Copy 2)',
+			'Hello (Copy 2)'  => 'Hello (Copy 3)',
+			'Hello (copy 9)'  => 'Hello (Copy 10)',
+			'Hello（Copy）'     => 'Hello (Copy 2)',
+			'  Padded  '      => 'Padded (Copy)',
+			''                => '(Copy)',
+			'(Copy)'          => '(Copy 2)',
+			'Copy that'       => 'Copy that (Copy)',
+			'A (Copy) B'      => 'A (Copy) B (Copy)',
+			'Price (Copy 0)'  => 'Price (Copy 2)',
+		);
+		foreach ( $cases as $title => $expected ) {
+			$actual = clone_post_unsaved_changes_build_copy_title( $title );
+			clone_unit_assert( $expected === $actual, "copy title for '{$title}' is '{$actual}', expected '{$expected}'" );
 		}
 	}
 );
