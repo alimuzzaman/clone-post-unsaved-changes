@@ -4,7 +4,7 @@ Tags: duplicate post, duplicate page, clone, copy, draft
 Requires at least: 6.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.2.0
+Stable tag: 1.3.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -21,6 +21,7 @@ It works with supported Gutenberg posts, pages, and public REST-enabled custom p
 * **Save As button** in the editor header, next to the native *Save* button.
 * Optionally add a **Save As** button to the post sidebar from the dialog (hidden by default to keep the sidebar clutter-free), plus always-available access in the editor's **⋮ (Options)** menu and the **Command Palette** (`Ctrl/⌘ + K`).
 * **Copy to new draft** link under each post on the Posts, Pages and custom post type list screens, plus a **Copy to new drafts** bulk action, for copying saved posts without opening the editor.
+* **Copy to new draft** in the admin bar when you view a post on the site: one click copies it and opens the new draft.
 * A confirmation dialog lets you set the new draft's title before copying (press **Enter** to submit immediately).
 * Smart copy titles avoid stacked suffixes — `(Copy)` automatically increments to `(Copy 2)`, `(Copy 3)`, and so on.
 * **"Open new draft in a new tab"** lets you branch your unsaved edits without leaving the original editor tab.
@@ -67,7 +68,7 @@ Elementor 4.2, 4.3, and 4.4 post/page documents use a separate, version-gated ad
 
 = Can I copy a post without opening the editor? =
 
-Yes. On the Posts, Pages or a custom post type list screen, hover a post and click **Copy to new draft**, or select several posts and choose **Copy to new drafts** from the Bulk actions menu. This copies the saved post; unsaved changes exist only in an open editor, so use **Save As** there.
+Yes. On the Posts, Pages or a custom post type list screen, hover a post and click **Copy to new draft**, or select several posts and choose **Copy to new drafts** from the Bulk actions menu. When viewing a post on the site, **Copy to new draft** is also in the admin bar. This copies the saved post; unsaved changes exist only in an open editor, so use **Save As** there.
 
 = I hid both buttons — how do I get them back? =
 
@@ -86,6 +87,10 @@ Development happens on GitHub. Bug reports, feature requests, and pull requests 
 3. The Save As action in the post sidebar.
 
 == Changelog ==
+
+= 1.3.0 =
+* New: "Copy to new draft" link in the admin bar when viewing a post, page or custom post type entry. It copies the saved post and opens the new draft.
+* New: `clone_post_unsaved_changes_enable_copy_actions` filter to hide the list and admin bar copy actions for some or all posts.
 
 = 1.2.0 =
 * New: "Copy to new draft" link under each post on the Posts, Pages and custom post type list screens.
@@ -126,6 +131,9 @@ Development happens on GitHub. Bug reports, feature requests, and pull requests 
 * Initial release.
 
 == Upgrade Notice ==
+
+= 1.3.0 =
+Adds a "Copy to new draft" link to the admin bar and a filter to turn the copy actions off.
 
 = 1.2.0 =
 Adds "Copy to new draft" row and bulk actions to the post list screens.

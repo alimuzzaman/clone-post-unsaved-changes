@@ -1,6 +1,7 @@
 <?php
 /**
- * "Copy to new draft" row and bulk actions for the post list screens.
+ * "Copy to new draft" actions outside the block editor: row and bulk actions
+ * on the post list screens, and an admin bar link.
  *
  * These actions copy the saved post through the same server path as the
  * editor's Save As button, with no unsaved overlay.
@@ -17,6 +18,7 @@ add_filter( 'page_row_actions', 'clone_post_unsaved_changes_row_actions', 10, 2 
 add_action( 'admin_action_clone_post_unsaved_changes_copy', 'clone_post_unsaved_changes_handle_row_copy' );
 add_action( 'current_screen', 'clone_post_unsaved_changes_register_bulk_action' );
 add_action( 'admin_notices', 'clone_post_unsaved_changes_render_list_notice' );
+add_action( 'admin_bar_menu', 'clone_post_unsaved_changes_admin_bar_node', 81 );
 
 /**
  * Build the default title for a copy, without stacking "(Copy)" suffixes.
@@ -69,6 +71,23 @@ function clone_post_unsaved_changes_can_copy_saved_post( $post ) {
 		);
 	}
 
+	/**
+	 * Filters whether the "Copy to new draft" actions are offered for a post.
+	 *
+	 * Return false to hide the row action, bulk action result and admin bar
+	 * link for this post. The editor's Save As button is not affected.
+	 *
+	 * @param bool    $enabled Whether the copy actions are offered. Default true.
+	 * @param WP_Post $post    Candidate source post.
+	 */
+	if ( ! apply_filters( 'clone_post_unsaved_changes_enable_copy_actions', true, $post ) ) {
+		return new WP_Error(
+			'clone_post_unsaved_changes_copy_actions_disabled',
+			__( 'Copying is turned off for this post.', 'clone-post-unsaved-changes' ),
+			array( 'status' => 403 )
+		);
+	}
+
 	$allowed = clone_post_unsaved_changes_user_can_copy( $post->ID );
 	if ( is_wp_error( $allowed ) ) {
 		return $allowed;
@@ -102,6 +121,49 @@ function clone_post_unsaved_changes_copy_saved_post( $source_id ) {
 }
 
 /**
+ * Build the nonce-protected URL that copies a saved post.
+ *
+ * @param int  $post_id Source post ID.
+ * @param bool $open    Open the new draft in its editor instead of returning to the list.
+ * @return string Unescaped URL.
+ */
+function clone_post_unsaved_changes_copy_url( $post_id, $open = false ) {
+	$args = array(
+		'action' => 'clone_post_unsaved_changes_copy',
+		'post'   => absint( $post_id ),
+	);
+	if ( $open ) {
+		$args['open'] = 1;
+	}
+
+	return wp_nonce_url( add_query_arg( $args, admin_url( 'admin.php' ) ), 'clone_post_unsaved_changes_copy_' . absint( $post_id ) );
+}
+
+/**
+ * Add a "Copy to new draft" link to the admin bar.
+ *
+ * Shown when viewing a single post on the front end. Clicking it copies the
+ * saved post and opens the new draft in the editor.
+ *
+ * @param WP_Admin_Bar $admin_bar Admin bar instance.
+ * @return void
+ */
+function clone_post_unsaved_changes_admin_bar_node( $admin_bar ) {
+	$post = ! is_admin() && is_singular() ? get_queried_object() : null;
+	if ( ! $post instanceof WP_Post || is_wp_error( clone_post_unsaved_changes_can_copy_saved_post( $post ) ) ) {
+		return;
+	}
+
+	$admin_bar->add_node(
+		array(
+			'id'    => 'clone-post-unsaved-changes-copy',
+			'title' => esc_html__( 'Copy to new draft', 'clone-post-unsaved-changes' ),
+			'href'  => clone_post_unsaved_changes_copy_url( $post->ID, true ),
+		)
+	);
+}
+
+/**
  * Add the "Copy to new draft" link to a post row.
  *
  * @param array<string, string> $actions Row action links.
@@ -113,16 +175,7 @@ function clone_post_unsaved_changes_row_actions( $actions, $post ) {
 		return $actions;
 	}
 
-	$url = wp_nonce_url(
-		add_query_arg(
-			array(
-				'action' => 'clone_post_unsaved_changes_copy',
-				'post'   => $post->ID,
-			),
-			admin_url( 'admin.php' )
-		),
-		'clone_post_unsaved_changes_copy_' . $post->ID
-	);
+	$url = clone_post_unsaved_changes_copy_url( $post->ID );
 
 	$actions['clone_post_unsaved_changes_copy'] = sprintf(
 		'<a href="%1$s" aria-label="%2$s">%3$s</a>',
@@ -167,6 +220,15 @@ function clone_post_unsaved_changes_handle_row_copy() {
 		is_wp_error( $result ) ? array() : array( (int) $result ),
 		is_wp_error( $result ) ? array( $result->get_error_message() ) : array()
 	);
+
+	// The admin bar link opens the new draft; the list link returns to the list.
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Nonce verified above.
+	$edit_url = ! is_wp_error( $result ) && ! empty( $_GET['open'] ) ? get_edit_post_link( (int) $result, 'raw' ) : '';
+	if ( $edit_url ) {
+		delete_transient( 'clone_post_unsaved_changes_notice_' . get_current_user_id() );
+		wp_safe_redirect( $edit_url );
+		exit;
+	}
 
 	wp_safe_redirect( clone_post_unsaved_changes_list_sendback( $source ? $source->post_type : 'post' ) );
 	exit;
