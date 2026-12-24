@@ -1575,6 +1575,18 @@ function clone_contract_run( $state ) {
 		clone_contract_assert( $result, 'list copy is refused without edit capability', is_wp_error( $list_denied ), is_wp_error( $list_denied ) ? $list_denied->get_error_code() : $list_denied );
 		$list_missing = clone_post_unsaved_changes_copy_saved_post( PHP_INT_MAX );
 		clone_contract_assert( $result, 'list copy is refused for a missing post', is_wp_error( $list_missing ), null );
+		$list_disable = static function ( $enabled, $post ) use ( $state ) {
+			return (int) $post->ID === (int) $state['source_id'] ? false : $enabled;
+		};
+		add_filter( 'clone_post_unsaved_changes_enable_copy_actions', $list_disable, 10, 2 );
+		$list_disabled = clone_post_unsaved_changes_copy_saved_post( (int) $state['source_id'] );
+		remove_filter( 'clone_post_unsaved_changes_enable_copy_actions', $list_disable, 10 );
+		clone_contract_assert(
+			$result,
+			'list copy is refused when the copy-actions filter returns false',
+			is_wp_error( $list_disabled ) && 'clone_post_unsaved_changes_copy_actions_disabled' === $list_disabled->get_error_code(),
+			is_wp_error( $list_disabled ) ? $list_disabled->get_error_code() : $list_disabled
+		);
 		clone_contract_assert( $result, 'refused list copies create no posts', clone_contract_count_posts() === $list_count_before, null );
 	}
 
