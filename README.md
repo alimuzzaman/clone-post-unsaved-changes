@@ -86,6 +86,7 @@ includes/
   rest-controller.php           Authenticated POST /clone-post-unsaved-changes/v1/drafts endpoint,
                                 idempotency, saved/overlay meta engine, Elementor & Woo adapters.
   list-actions.php              "Copy to new draft" row, bulk and admin bar actions for saved posts.
+  cli.php                       WP-CLI command `wp clone-post-unsaved-changes copy`.
   custom-tables.php             Meta Box, ACF custom-table, TEC v6+, and declarative $wpdb table cloning + rollback.
 tests/
   unit/                         Offline JS (`node:test`) and PHP CLI unit suites.
