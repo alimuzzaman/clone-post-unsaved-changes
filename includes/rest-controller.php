@@ -251,6 +251,10 @@ function clone_post_unsaved_changes_create_draft( WP_REST_Request $request ) {
 		false
 	);
 
+	// Each record also has its own cron event; this covers sites where WP-Cron
+	// is disabled or an event was lost.
+	clone_post_unsaved_changes_sweep_expired_idempotency();
+
 	return new WP_REST_Response(
 		array(
 			'id'       => $target_id,
@@ -391,6 +395,48 @@ function clone_post_unsaved_changes_expire_idempotency_option( $option ) {
 	if ( clone_post_unsaved_changes_idempotency_is_expired( $record ) ) {
 		delete_option( $option );
 	}
+}
+
+/**
+ * Delete expired idempotency records without relying on WP-Cron.
+ *
+ * Looks at the oldest records first and removes those past their retention
+ * time. Records that are still valid, and legacy records without an expiry,
+ * are left alone.
+ *
+ * @param int $limit Maximum number of records to inspect.
+ * @return int Number of expired records removed.
+ */
+function clone_post_unsaved_changes_sweep_expired_idempotency( $limit = 200 ) {
+	global $wpdb;
+
+	if ( ! isset( $wpdb->options ) || ! method_exists( $wpdb, 'get_col' ) ) {
+		return 0;
+	}
+
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Prefix scan of plugin-owned idempotency options; no core API lists options by prefix.
+	$names = $wpdb->get_col(
+		$wpdb->prepare(
+			"SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s ORDER BY option_id ASC LIMIT %d",
+			$wpdb->esc_like( 'clone_post_unsaved_changes_' ) . '%',
+			max( 1, absint( $limit ) )
+		)
+	);
+
+	$removed = 0;
+	foreach ( (array) $names as $name ) {
+		// Idempotency records are named by an md5 hash; skip anything else.
+		if ( ! is_string( $name ) || 1 !== preg_match( '/^clone_post_unsaved_changes_[a-f0-9]{32}$/', $name ) ) {
+			continue;
+		}
+		$record = get_option( $name, false );
+		if ( clone_post_unsaved_changes_idempotency_is_expired( $record ) ) {
+			clone_post_unsaved_changes_delete_expired_idempotency_option( $name, $record );
+			++$removed;
+		}
+	}
+
+	return $removed;
 }
 
 /**

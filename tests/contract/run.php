@@ -1605,6 +1605,44 @@ function clone_contract_run( $state ) {
 		}
 	}
 
+	// Expired idempotency records are removed without WP-Cron; valid and
+	// legacy records stay.
+	if ( function_exists( 'clone_post_unsaved_changes_sweep_expired_idempotency' ) ) {
+		$sweep_expired = 'clone_post_unsaved_changes_' . md5( 'contract-expired-' . wp_generate_uuid4() );
+		$sweep_valid   = 'clone_post_unsaved_changes_' . md5( 'contract-valid-' . wp_generate_uuid4() );
+		$sweep_legacy  = 'clone_post_unsaved_changes_' . md5( 'contract-legacy-' . wp_generate_uuid4() );
+		add_option( $sweep_expired, array( 'hash' => 'x', 'target_id' => 1, 'expires_at' => time() - 10 ), '', false );
+		add_option( $sweep_valid, array( 'hash' => 'x', 'target_id' => 1, 'expires_at' => time() + HOUR_IN_SECONDS ), '', false );
+		add_option( $sweep_legacy, array( 'hash' => 'x', 'target_id' => 1 ), '', false );
+		$sweep_removed = clone_post_unsaved_changes_sweep_expired_idempotency( 100000 );
+		clone_contract_assert(
+			$result,
+			'sweep removes expired idempotency records and keeps valid and legacy ones',
+			$sweep_removed >= 1
+				&& false === get_option( $sweep_expired, false )
+				&& is_array( get_option( $sweep_valid, false ) )
+				&& is_array( get_option( $sweep_legacy, false ) ),
+			$sweep_removed
+		);
+
+		add_option( $sweep_expired, array( 'hash' => 'x', 'target_id' => 1, 'expires_at' => time() - 10 ), '', false );
+		$sweep_body               = clone_contract_success_body( $state );
+		$sweep_body['request_id'] = wp_generate_uuid4();
+		$sweep_info               = clone_contract_response_info( clone_contract_dispatch( $sweep_body, $state['user_id'], $state['nonce'] ) );
+		if ( ! empty( $sweep_info['data']['id'] ) ) {
+			$result['target_ids'][] = (int) $sweep_info['data']['id'];
+		}
+		clone_contract_assert(
+			$result,
+			'a successful Save As request clears expired idempotency records',
+			! empty( $sweep_info['data']['id'] ) && false === get_option( $sweep_expired, false ),
+			$sweep_info
+		);
+		delete_option( $sweep_expired );
+		delete_option( $sweep_valid );
+		delete_option( $sweep_legacy );
+	}
+
 	return $result;
 }
 
