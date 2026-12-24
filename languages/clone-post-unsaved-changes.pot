@@ -2,14 +2,14 @@
 # This file is distributed under the GPLv2 or later.
 msgid ""
 msgstr ""
-"Project-Id-Version: Clone Post with Unsaved Changes to a Draft 1.4.0\n"
+"Project-Id-Version: Clone Post with Unsaved Changes to a Draft 1.5.0\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/clone-post-unsaved-changes\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-24T08:12:03+00:00\n"
+"POT-Creation-Date: 2026-12-24T08:17:44+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.13.0-alpha-16cc7a8\n"
 "X-Domain: clone-post-unsaved-changes\n"
@@ -259,287 +259,287 @@ msgstr ""
 msgid "The Save As request could not be encoded safely."
 msgstr ""
 
-#: includes/rest-controller.php:302
+#: includes/rest-controller.php:306
 msgid "Save As failed while copying extended post data."
 msgstr ""
 
-#: includes/rest-controller.php:412
+#: includes/rest-controller.php:458
 msgid "The Save As request is invalid."
 msgstr ""
 
-#: includes/rest-controller.php:425
+#: includes/rest-controller.php:471
 msgid "This post has unsaved fields that Save As cannot safely copy."
 msgstr ""
 
-#: includes/rest-controller.php:433
+#: includes/rest-controller.php:479
 msgid "The Save As request contains an invalid text field."
 msgstr ""
 
-#: includes/rest-controller.php:438
+#: includes/rest-controller.php:484
 msgid "The Save As request contains an invalid discussion setting."
 msgstr ""
 
-#: includes/rest-controller.php:443
+#: includes/rest-controller.php:489
 msgid "The Save As request contains an invalid numeric field."
 msgstr ""
 
-#: includes/rest-controller.php:447
+#: includes/rest-controller.php:493
 msgid "The Save As request contains an invalid menu order."
 msgstr ""
 
-#: includes/rest-controller.php:450
+#: includes/rest-controller.php:496
 msgid "The taxonomy changes are invalid."
 msgstr ""
 
-#: includes/rest-controller.php:453
+#: includes/rest-controller.php:499
 msgid "The meta changes are invalid."
 msgstr ""
 
-#: includes/rest-controller.php:456
+#: includes/rest-controller.php:502
 msgid "The Elementor document snapshot is missing."
 msgstr ""
 
-#: includes/rest-controller.php:461
+#: includes/rest-controller.php:507
 msgid "The Elementor snapshot is only valid for Elementor requests."
 msgstr ""
 
-#: includes/rest-controller.php:499
+#: includes/rest-controller.php:545
 msgid "The Elementor document snapshot is invalid."
 msgstr ""
 
-#: includes/rest-controller.php:504
+#: includes/rest-controller.php:550
 msgid "The Elementor element snapshot is invalid."
 msgstr ""
 
-#: includes/rest-controller.php:508
+#: includes/rest-controller.php:554
 msgid "The Elementor settings snapshot is invalid."
 msgstr ""
 
-#: includes/rest-controller.php:513
+#: includes/rest-controller.php:559
 msgid "The Elementor snapshot contains a protected post field."
 msgstr ""
 
-#: includes/rest-controller.php:519
+#: includes/rest-controller.php:565
 msgid "The Elementor snapshot is too large or deeply nested."
 msgstr ""
 
-#: includes/rest-controller.php:557
-#: includes/rest-controller.php:573
-#: includes/rest-controller.php:576
+#: includes/rest-controller.php:603
+#: includes/rest-controller.php:619
+#: includes/rest-controller.php:622
 msgid "This post type is not supported by Save As."
 msgstr ""
 
-#: includes/rest-controller.php:579
+#: includes/rest-controller.php:625
 msgid "WooCommerce products require WooCommerce’s own duplicate workflow."
 msgstr ""
 
-#: includes/rest-controller.php:583
+#: includes/rest-controller.php:629
 msgid "WooCommerce’s product duplicate API is not available."
 msgstr ""
 
-#: includes/rest-controller.php:586
-#: includes/rest-controller.php:604
+#: includes/rest-controller.php:632
+#: includes/rest-controller.php:650
 msgid "Save As currently supports the block editor only."
 msgstr ""
 
-#: includes/rest-controller.php:593
-#: includes/rest-controller.php:596
-#: includes/rest-controller.php:731
+#: includes/rest-controller.php:639
+#: includes/rest-controller.php:642
+#: includes/rest-controller.php:777
 msgid "This WooCommerce product cannot be duplicated safely."
 msgstr ""
 
-#: includes/rest-controller.php:608
+#: includes/rest-controller.php:654
 msgid "This source post cannot be copied."
 msgstr ""
 
-#: includes/rest-controller.php:612
+#: includes/rest-controller.php:658
 msgid "Elementor documents require the Elementor Save As adapter."
 msgstr ""
 
-#: includes/rest-controller.php:615
+#: includes/rest-controller.php:661
 msgid "This post is not an Elementor document."
 msgstr ""
 
-#: includes/rest-controller.php:640
-#: includes/rest-controller.php:1545
+#: includes/rest-controller.php:686
+#: includes/rest-controller.php:1591
 msgid "This post has changed meta that Save As is not configured to copy."
 msgstr ""
 
-#: includes/rest-controller.php:655
+#: includes/rest-controller.php:701
 msgid "This request ID was already used for different copy data."
 msgstr ""
 
-#: includes/rest-controller.php:660
+#: includes/rest-controller.php:706
 msgid "This Save As request is still being processed."
 msgstr ""
 
-#: includes/rest-controller.php:664
+#: includes/rest-controller.php:710
 msgid "This request ID cannot be reused."
 msgstr ""
 
-#: includes/rest-controller.php:701
+#: includes/rest-controller.php:747
 msgid "Unsaved WooCommerce product meta cannot be copied safely."
 msgstr ""
 
-#: includes/rest-controller.php:704
+#: includes/rest-controller.php:750
 msgid "Sticky status is not supported for WooCommerce products."
 msgstr ""
 
-#: includes/rest-controller.php:707
+#: includes/rest-controller.php:753
 msgid "Post formats are not supported for WooCommerce products."
 msgstr ""
 
-#: includes/rest-controller.php:710
+#: includes/rest-controller.php:756
 msgid "Post templates are not supported for WooCommerce products."
 msgstr ""
 
-#: includes/rest-controller.php:753
-#: includes/rest-controller.php:756
-#: includes/rest-controller.php:759
+#: includes/rest-controller.php:799
+#: includes/rest-controller.php:802
+#: includes/rest-controller.php:805
 msgid "WooCommerce could not create the new draft."
 msgstr ""
 
-#: includes/rest-controller.php:772
-#: includes/rest-controller.php:856
+#: includes/rest-controller.php:818
+#: includes/rest-controller.php:902
 msgid "WooCommerce changed the new draft unexpectedly."
 msgstr ""
 
-#: includes/rest-controller.php:842
+#: includes/rest-controller.php:888
 msgid "WooCommerce could not update the new draft."
 msgstr ""
 
-#: includes/rest-controller.php:881
-#: includes/rest-controller.php:1270
+#: includes/rest-controller.php:927
+#: includes/rest-controller.php:1316
 msgid "A taxonomy is not available for this post type."
 msgstr ""
 
-#: includes/rest-controller.php:894
-#: includes/rest-controller.php:1311
+#: includes/rest-controller.php:940
+#: includes/rest-controller.php:1357
 msgid "A taxonomy value is invalid."
 msgstr ""
 
-#: includes/rest-controller.php:897
-#: includes/rest-controller.php:903
-#: includes/rest-controller.php:1317
-#: includes/rest-controller.php:1324
-#: includes/rest-controller.php:1327
+#: includes/rest-controller.php:943
+#: includes/rest-controller.php:949
+#: includes/rest-controller.php:1363
+#: includes/rest-controller.php:1370
+#: includes/rest-controller.php:1373
 msgid "You cannot assign one of the copied terms."
 msgstr ""
 
-#: includes/rest-controller.php:926
-#: includes/rest-controller.php:1391
+#: includes/rest-controller.php:972
+#: includes/rest-controller.php:1437
 msgid "The featured media is invalid."
 msgstr ""
 
-#: includes/rest-controller.php:930
-#: includes/rest-controller.php:936
-#: includes/rest-controller.php:1398
-#: includes/rest-controller.php:1412
+#: includes/rest-controller.php:976
+#: includes/rest-controller.php:982
+#: includes/rest-controller.php:1444
+#: includes/rest-controller.php:1458
 msgid "The featured media could not be copied."
 msgstr ""
 
-#: includes/rest-controller.php:933
-#: includes/rest-controller.php:1405
+#: includes/rest-controller.php:979
+#: includes/rest-controller.php:1451
 msgid "The featured media could not be removed."
 msgstr ""
 
-#: includes/rest-controller.php:1339
+#: includes/rest-controller.php:1385
 msgid "Post formats are not supported for this post type."
 msgstr ""
 
-#: includes/rest-controller.php:1344
+#: includes/rest-controller.php:1390
 msgid "The post format is invalid."
 msgstr ""
 
-#: includes/rest-controller.php:1350
-#: includes/rest-controller.php:1358
+#: includes/rest-controller.php:1396
+#: includes/rest-controller.php:1404
 msgid "The post format could not be copied."
 msgstr ""
 
-#: includes/rest-controller.php:1367
+#: includes/rest-controller.php:1413
 msgid "Sticky status is only supported for posts."
 msgstr ""
 
-#: includes/rest-controller.php:1373
+#: includes/rest-controller.php:1419
 msgid "The sticky status is invalid."
 msgstr ""
 
-#: includes/rest-controller.php:1377
+#: includes/rest-controller.php:1423
 msgid "You cannot make this draft sticky."
 msgstr ""
 
-#: includes/rest-controller.php:1385
+#: includes/rest-controller.php:1431
 msgid "The sticky status could not be copied."
 msgstr ""
 
-#: includes/rest-controller.php:1422
+#: includes/rest-controller.php:1468
 msgid "The page template could not be copied."
 msgstr ""
 
-#: includes/rest-controller.php:1429
+#: includes/rest-controller.php:1475
 msgid "The page template could not be cleared."
 msgstr ""
 
-#: includes/rest-controller.php:1522
-#: includes/rest-controller.php:1535
+#: includes/rest-controller.php:1568
+#: includes/rest-controller.php:1581
 msgid "A permitted meta value could not be copied."
 msgstr ""
 
-#: includes/rest-controller.php:1548
+#: includes/rest-controller.php:1594
 msgid "You cannot update one of the copied meta keys."
 msgstr ""
 
-#: includes/rest-controller.php:1589
+#: includes/rest-controller.php:1635
 msgid "A permitted meta value could not be updated."
 msgstr ""
 
-#: includes/rest-controller.php:1840
+#: includes/rest-controller.php:1886
 msgid "Save As does not support this Elementor version yet."
 msgstr ""
 
-#: includes/rest-controller.php:1845
-#: includes/rest-controller.php:1855
+#: includes/rest-controller.php:1891
+#: includes/rest-controller.php:1901
 msgid "The installed Elementor document API is not supported."
 msgstr ""
 
-#: includes/rest-controller.php:1850
+#: includes/rest-controller.php:1896
 msgid "This Elementor document type is not supported by Save As."
 msgstr ""
 
-#: includes/rest-controller.php:1883
+#: includes/rest-controller.php:1929
 msgid "Elementor could not prepare the new draft."
 msgstr ""
 
-#: includes/rest-controller.php:1899
+#: includes/rest-controller.php:1945
 msgid "Elementor could not save the new draft."
 msgstr ""
 
-#: includes/rest-controller.php:1903
+#: includes/rest-controller.php:1949
 msgid "Elementor changed the new draft status unexpectedly."
 msgstr ""
 
-#: includes/rest-controller.php:1916
-#: includes/rest-controller.php:1920
+#: includes/rest-controller.php:1962
+#: includes/rest-controller.php:1966
 msgid "The installed Elementor CSS API is not supported."
 msgstr ""
 
-#: includes/rest-controller.php:1924
+#: includes/rest-controller.php:1970
 msgid "Elementor could not generate the new draft stylesheet."
 msgstr ""
 
-#: includes/rest-controller.php:1961
+#: includes/rest-controller.php:2007
 msgid "Elementor did not persist the complete editor snapshot."
 msgstr ""
 
-#: includes/rest-controller.php:2020
+#: includes/rest-controller.php:2066
 msgid "The source post could not be read safely."
 msgstr ""
 
-#: includes/rest-controller.php:2044
+#: includes/rest-controller.php:2090
 msgid "The source post could not be fingerprinted safely."
 msgstr ""
 
-#: includes/rest-controller.php:2063
+#: includes/rest-controller.php:2109
 msgid "The original post changed while the copy was being created."
 msgstr ""
 
