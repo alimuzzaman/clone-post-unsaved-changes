@@ -4,7 +4,7 @@ Tags: duplicate post, duplicate page, clone, copy, draft
 Requires at least: 6.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.8.0
+Stable tag: 1.9.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -97,6 +97,10 @@ Development happens on GitHub. Bug reports, feature requests, and pull requests 
 
 == Changelog ==
 
+= 1.9.0 =
+* Improvement: the notice after a bulk copy now links to the new drafts (the first five).
+* Improvement: one bulk action copies at most 50 posts, so a very large selection cannot time out half way. Posts over the limit are reported in a notice. Change the limit with the `clone_post_unsaved_changes_bulk_copy_limit` filter.
+
 = 1.8.0 =
 * New: "Copy and edit" link under each post on the list screens. It copies the post and opens the new draft in the editor.
 
@@ -155,6 +159,9 @@ Development happens on GitHub. Bug reports, feature requests, and pull requests 
 * Initial release.
 
 == Upgrade Notice ==
+
+= 1.9.0 =
+Bulk copy notices link to the new drafts, and one bulk action copies at most 50 posts.
 
 = 1.8.0 =
 Adds a Copy and edit link to the post list.

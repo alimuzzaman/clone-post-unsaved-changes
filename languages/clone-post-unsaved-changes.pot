@@ -2,14 +2,14 @@
 # This file is distributed under the GPLv2 or later.
 msgid ""
 msgstr ""
-"Project-Id-Version: Clone Post with Unsaved Changes to a Draft 1.8.0\n"
+"Project-Id-Version: Clone Post with Unsaved Changes to a Draft 1.9.0\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/clone-post-unsaved-changes\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-29T09:40:14+00:00\n"
+"POT-Creation-Date: 2026-12-29T09:42:53+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.13.0-alpha-16cc7a8\n"
 "X-Domain: clone-post-unsaved-changes\n"
@@ -220,25 +220,41 @@ msgid "Copy to new drafts"
 msgstr ""
 
 #. translators: %s: title of the new draft.
-#: includes/list-actions.php:385
+#: includes/list-actions.php:401
 #, php-format
 msgid "Draft created: %s."
 msgstr ""
 
-#: includes/list-actions.php:387
+#: includes/list-actions.php:403
 msgid "Edit draft"
 msgstr ""
 
 #. translators: %d: number of drafts created.
-#: includes/list-actions.php:393
+#: includes/list-actions.php:419
 #, php-format
 msgid "%d draft created."
 msgid_plural "%d drafts created."
 msgstr[0] ""
 msgstr[1] ""
 
+#. translators: %d: number of further drafts not listed.
+#: includes/list-actions.php:422
+#, php-format
+msgid "and %d more."
+msgid_plural "and %d more."
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: 1: number of posts not copied, 2: maximum posts per bulk copy.
+#: includes/list-actions.php:433
+#, php-format
+msgid "%1$d post was not copied: one bulk action copies at most %2$d posts. Select it again to copy it."
+msgid_plural "%1$d posts were not copied: one bulk action copies at most %2$d posts. Select them again to copy them."
+msgstr[0] ""
+msgstr[1] ""
+
 #. translators: %d: number of posts that were not copied.
-#: includes/list-actions.php:401
+#: includes/list-actions.php:445
 #, php-format
 msgid "%d post could not be copied."
 msgid_plural "%d posts could not be copied."

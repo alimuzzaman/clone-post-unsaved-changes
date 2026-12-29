@@ -1652,6 +1652,36 @@ function clone_contract_run( $state ) {
 		clone_contract_assert( $result, 'Publish box copy link is hidden without a post or permission', '' === $submitbox_none, $submitbox_none );
 	}
 
+	// Bulk copies stop at the limit and report what was left out.
+	if ( function_exists( 'clone_post_unsaved_changes_handle_bulk_copy' ) ) {
+		$bulk_limit = static function () {
+			return 1;
+		};
+		$bulk_extra = wp_insert_post( array( 'post_type' => get_post_type( (int) $state['source_id'] ), 'post_status' => 'publish', 'post_title' => 'Contract bulk limit' ) );
+		add_filter( 'clone_post_unsaved_changes_bulk_copy_limit', $bulk_limit );
+		$bulk_before = clone_contract_count_posts();
+		clone_post_unsaved_changes_handle_bulk_copy( 'edit.php', 'clone_post_unsaved_changes_bulk_copy', array( (int) $state['source_id'], $bulk_extra ) );
+		remove_filter( 'clone_post_unsaved_changes_bulk_copy_limit', $bulk_limit );
+		$bulk_notice = get_transient( 'clone_post_unsaved_changes_notice_' . get_current_user_id() );
+		delete_transient( 'clone_post_unsaved_changes_notice_' . get_current_user_id() );
+		if ( is_array( $bulk_notice ) && ! empty( $bulk_notice['created'] ) ) {
+			foreach ( $bulk_notice['created'] as $bulk_created_id ) {
+				$result['target_ids'][] = (int) $bulk_created_id;
+			}
+		}
+		$result['target_ids'][] = (int) $bulk_extra;
+		clone_contract_assert(
+			$result,
+			'bulk copy stops at the limit and records the skipped count',
+			is_array( $bulk_notice )
+				&& 1 === count( $bulk_notice['created'] )
+				&& 1 === (int) $bulk_notice['skipped']
+				&& 1 === (int) $bulk_notice['limit']
+				&& clone_contract_count_posts() === $bulk_before + 1,
+			$bulk_notice
+		);
+	}
+
 	// Expired idempotency records are removed without WP-Cron; valid and
 	// legacy records stay.
 	if ( function_exists( 'clone_post_unsaved_changes_sweep_expired_idempotency' ) ) {
