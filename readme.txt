@@ -4,7 +4,7 @@ Tags: duplicate post, duplicate page, clone, copy, draft
 Requires at least: 6.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.14.0
+Stable tag: 1.15.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -98,6 +98,10 @@ Development happens on GitHub. Bug reports, feature requests, and pull requests 
 
 == Changelog ==
 
+= 1.15.0 =
+* New: Support and GitHub links in the plugin row on the Plugins screen.
+* Fix: deleting the plugin now also removes its short-lived copy-notice transients from the options table.
+
 = 1.14.0 =
 * New: `clone_post_unsaved_changes_pre_clone` filter. Return a `WP_Error` to stop a copy before anything is created; the message is shown to the user.
 * New: `clone_post_unsaved_changes_clone_failed` action fires when a copy is blocked or fails, for logging.
@@ -177,6 +181,9 @@ Development happens on GitHub. Bug reports, feature requests, and pull requests 
 * Initial release.
 
 == Upgrade Notice ==
+
+= 1.15.0 =
+Adds support links on the Plugins screen and completes the uninstall cleanup.
 
 = 1.14.0 =
 Adds developer hooks to block a copy and to log failed copies.

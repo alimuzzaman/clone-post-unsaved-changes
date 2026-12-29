@@ -2,14 +2,14 @@
 # This file is distributed under the GPLv2 or later.
 msgid ""
 msgstr ""
-"Project-Id-Version: Clone Post with Unsaved Changes to a Draft 1.14.0\n"
+"Project-Id-Version: Clone Post with Unsaved Changes to a Draft 1.15.0\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/clone-post-unsaved-changes\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-29T10:00:23+00:00\n"
+"POT-Creation-Date: 2026-12-29T10:04:13+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.13.0-alpha-16cc7a8\n"
 "X-Domain: clone-post-unsaved-changes\n"
@@ -40,75 +40,83 @@ msgstr ""
 msgid "https://profiles.wordpress.org/alimuzzamanalim/"
 msgstr ""
 
-#: clone-post-unsaved-changes.php:188
+#: clone-post-unsaved-changes.php:50
+msgid "Support"
+msgstr ""
+
+#: clone-post-unsaved-changes.php:55
+msgid "GitHub"
+msgstr ""
+
+#: clone-post-unsaved-changes.php:215
 #: build/index.js:2
 #: build/index.js:18
 msgid "Save As"
 msgstr ""
 
-#: clone-post-unsaved-changes.php:189
+#: clone-post-unsaved-changes.php:216
 #: build/index.js:2
 msgid "Creating…"
 msgstr ""
 
-#: clone-post-unsaved-changes.php:190
+#: clone-post-unsaved-changes.php:217
 #: build/index.js:2
 msgid "Opening…"
 msgstr ""
 
-#: clone-post-unsaved-changes.php:191
+#: clone-post-unsaved-changes.php:218
 msgid "Save as draft"
 msgstr ""
 
-#: clone-post-unsaved-changes.php:192
+#: clone-post-unsaved-changes.php:219
 msgid "Draft title"
 msgstr ""
 
-#: clone-post-unsaved-changes.php:193
+#: clone-post-unsaved-changes.php:220
 #: build/index.js:8
 msgid "Open new draft in a new tab"
 msgstr ""
 
-#: clone-post-unsaved-changes.php:194
+#: clone-post-unsaved-changes.php:221
 #: build/index.js:8
 #: build/index.js:15
 msgid "Open draft"
 msgstr ""
 
-#: clone-post-unsaved-changes.php:195
+#: clone-post-unsaved-changes.php:222
 #: build/index.js:2
 #: build/index.js:15
 msgid "Draft created and opened in a new tab."
 msgstr ""
 
-#: clone-post-unsaved-changes.php:196
+#: clone-post-unsaved-changes.php:223
 #: build/index.js:2
 msgid "Draft created. Your browser blocked opening a new tab."
 msgstr ""
 
-#: clone-post-unsaved-changes.php:197
+#: clone-post-unsaved-changes.php:224
 #: build/index.js:8
 msgid "Close"
 msgstr ""
 
-#: clone-post-unsaved-changes.php:198
+#: clone-post-unsaved-changes.php:225
 #: build/index.js:8
 msgid "Cancel"
 msgstr ""
 
-#: clone-post-unsaved-changes.php:199
+#: clone-post-unsaved-changes.php:226
 msgid "Save As failed. The original document was not changed."
 msgstr ""
 
-#: clone-post-unsaved-changes.php:200
+#: clone-post-unsaved-changes.php:227
 msgid "This Elementor document cannot be copied safely."
 msgstr ""
 
-#: clone-post-unsaved-changes.php:201
+#: clone-post-unsaved-changes.php:228
 msgid "Untitled"
 msgstr ""
 
-#: clone-post-unsaved-changes.php:202
+#: clone-post-unsaved-changes.php:229
 msgid " (Copy)"
 msgstr ""
 

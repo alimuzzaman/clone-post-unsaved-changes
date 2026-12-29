@@ -1814,6 +1814,20 @@ function clone_contract_run( $state ) {
 		clone_contract_assert( $result, 'a blocked REST request can be retried with the same request ID once unblocked', ! empty( $hook_retry['data']['id'] ) && clone_contract_count_posts() === $hook_count + 1, $hook_retry );
 	}
 
+	// Plugins screen: support links on this plugin's row only.
+	if ( function_exists( 'clone_post_unsaved_changes_plugin_row_meta' ) ) {
+		$row_own   = apply_filters( 'plugin_row_meta', array( 'Version' ), 'clone-post-unsaved-changes/clone-post-unsaved-changes.php', array(), 'all' );
+		$row_other = apply_filters( 'plugin_row_meta', array( 'Version' ), 'contract-other/other.php', array(), 'all' );
+		clone_contract_assert(
+			$result,
+			'plugin row gets Support and GitHub links, other plugins do not',
+			is_array( $row_own ) && false !== strpos( implode( ' ', $row_own ), 'wordpress.org/support/plugin/clone-post-unsaved-changes' )
+				&& false !== strpos( implode( ' ', $row_own ), 'github.com/alimuzzaman/clone-post-unsaved-changes' )
+				&& is_array( $row_other ) && false === strpos( implode( ' ', $row_other ), 'clone-post-unsaved-changes' ),
+			array( $row_own, $row_other )
+		);
+	}
+
 	// Expired idempotency records are removed without WP-Cron; valid and
 	// legacy records stay.
 	if ( function_exists( 'clone_post_unsaved_changes_sweep_expired_idempotency' ) ) {
