@@ -1709,6 +1709,27 @@ function clone_contract_run( $state ) {
 		);
 	}
 
+	// Several copies of one source are numbered in order.
+	if ( function_exists( 'clone_post_unsaved_changes_copy_saved_posts' ) ) {
+		$count_outcome = clone_post_unsaved_changes_copy_saved_posts( array( (int) $state['source_id'] ), '', 3 );
+		$count_titles  = array();
+		foreach ( isset( $count_outcome['drafts'] ) ? $count_outcome['drafts'] : array() as $count_draft ) {
+			$result['target_ids'][] = (int) $count_draft['target_id'];
+			$count_titles[]         = get_post_field( 'post_title', (int) $count_draft['target_id'] );
+		}
+		$count_base = clone_post_unsaved_changes_build_copy_title( get_post_field( 'post_title', (int) $state['source_id'] ) );
+		clone_contract_assert(
+			$result,
+			'count makes that many drafts with (Copy), (Copy 2), (Copy 3) style titles',
+			3 === count( $count_titles )
+				&& $count_base === $count_titles[0]
+				&& clone_post_unsaved_changes_build_copy_title( $count_titles[0] ) === $count_titles[1]
+				&& clone_post_unsaved_changes_build_copy_title( $count_titles[1] ) === $count_titles[2]
+				&& 3 === count( array_unique( $count_titles ) ),
+			$count_titles
+		);
+	}
+
 	// Expired idempotency records are removed without WP-Cron; valid and
 	// legacy records stay.
 	if ( function_exists( 'clone_post_unsaved_changes_sweep_expired_idempotency' ) ) {
