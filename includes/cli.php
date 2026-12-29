@@ -81,6 +81,10 @@ function clone_post_unsaved_changes_cli_copy( $args, $assoc_args ) {
 		WP_CLI::error( '--title works with a single ID: several copies would get the same title.' );
 	}
 
+	// Whole numbers only: "2.9" and "3abc" are mistakes, not 2 and 3.
+	if ( isset( $assoc_args['count'] ) && ( ! is_string( $assoc_args['count'] ) || 1 !== preg_match( '/^[0-9]+$/', $assoc_args['count'] ) ) ) {
+		WP_CLI::error( '--count must be a number from 1 to 20.' );
+	}
 	$count = isset( $assoc_args['count'] ) ? (int) $assoc_args['count'] : 1;
 	if ( $count < 1 || $count > 20 ) {
 		WP_CLI::error( '--count must be a number from 1 to 20.' );
@@ -140,8 +144,9 @@ function clone_post_unsaved_changes_copy_saved_posts( $source_ids, $title = '', 
 				'source_id' => $source_id,
 				'target_id' => (int) $result,
 			);
-			// Number the next copy from this one: "(Copy)" then "(Copy 2)".
-			$copy_title = clone_post_unsaved_changes_build_copy_title( get_post_field( 'post_title', (int) $result ) );
+			// Number the next copy from this one: "(Copy)" then "(Copy 2)". The
+			// title filter has already shaped the first title and is not run again.
+			$copy_title = clone_post_unsaved_changes_build_copy_title( get_post_field( 'post_title', (int) $result, 'raw' ) );
 		}
 	}
 

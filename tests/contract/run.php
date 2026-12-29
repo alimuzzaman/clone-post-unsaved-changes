@@ -1732,6 +1732,26 @@ function clone_contract_run( $state ) {
 		);
 	}
 
+	// A title filter that adds a prefix adds it once per copy.
+	if ( function_exists( 'clone_post_unsaved_changes_copy_saved_posts' ) ) {
+		$prefix_filter = static function ( $title ) {
+			return 'Draft: ' . $title;
+		};
+		add_filter( 'clone_post_unsaved_changes_copy_title', $prefix_filter );
+		$prefix_outcome = clone_post_unsaved_changes_copy_saved_posts( array( (int) $state['source_id'] ), '', 3 );
+		remove_filter( 'clone_post_unsaved_changes_copy_title', $prefix_filter );
+		$prefix_titles = array();
+		foreach ( isset( $prefix_outcome['drafts'] ) ? $prefix_outcome['drafts'] : array() as $prefix_draft ) {
+			$result['target_ids'][] = (int) $prefix_draft['target_id'];
+			$prefix_titles[]        = get_post_field( 'post_title', (int) $prefix_draft['target_id'], 'raw' );
+		}
+		$prefix_ok = 3 === count( $prefix_titles ) && 3 === count( array_unique( $prefix_titles ) );
+		foreach ( $prefix_titles as $prefix_title ) {
+			$prefix_ok = $prefix_ok && 1 === substr_count( $prefix_title, 'Draft: ' );
+		}
+		clone_contract_assert( $result, 'count applies the title filter once per copy', $prefix_ok, $prefix_titles );
+	}
+
 	// A Classic Editor post type that is not REST-enabled, the default for
 	// custom post types, can be copied too.
 	if ( function_exists( 'clone_post_unsaved_changes_copy_saved_post' ) ) {
