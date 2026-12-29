@@ -111,19 +111,24 @@ function clone_post_unsaved_changes_copy_saved_post( $source_id, $title = '' ) {
 	}
 
 	$default_title = clone_post_unsaved_changes_build_copy_title( $source->post_title );
-	$title         = is_string( $title ) && '' !== trim( $title ) ? trim( $title ) : $default_title;
-
-	/**
-	 * Filters the title of a copy made from the post list, admin bar or WP-CLI.
-	 *
-	 * Titles typed into the Save As dialog are not filtered.
-	 *
-	 * @param string  $title  Title for the new draft.
-	 * @param WP_Post $source Source post.
-	 */
-	$title = apply_filters( 'clone_post_unsaved_changes_copy_title', $title, $source );
-	if ( ! is_string( $title ) || '' === trim( $title ) ) {
-		$title = $default_title;
+	if ( is_string( $title ) && '' !== trim( $title ) ) {
+		// A title the caller chose is used as given.
+		$title = trim( $title );
+	} else {
+		/**
+		 * Filters the default title of a copy made from the post list, admin
+		 * bar, Classic Editor Publish box or WP-CLI.
+		 *
+		 * Titles typed into the Save As dialog or passed by the caller, such as
+		 * `--title` in WP-CLI, are not filtered.
+		 *
+		 * @param string  $title  Default title for the new draft.
+		 * @param WP_Post $source Source post.
+		 */
+		$title = apply_filters( 'clone_post_unsaved_changes_copy_title', $default_title, $source );
+		if ( ! is_string( $title ) || '' === trim( $title ) ) {
+			$title = $default_title;
+		}
 	}
 
 	$valid = array(

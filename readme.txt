@@ -99,7 +99,7 @@ Development happens on GitHub. Bug reports, feature requests, and pull requests 
 
 = 1.3.6 =
 * New: `wp clone-post-unsaved-changes copy <id> --title="New title"` sets the title of the copy.
-* New: `clone_post_unsaved_changes_copy_title` filter to change the title of copies made from the post list, admin bar or WP-CLI.
+* New: `clone_post_unsaved_changes_copy_title` filter to change the default title of copies made from the post list, admin bar, Classic Editor Publish box or WP-CLI.
 
 = 1.3.5 =
 * Improvement: the notice after a bulk copy now links to the new drafts (the first five).

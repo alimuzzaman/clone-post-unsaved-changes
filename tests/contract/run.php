@@ -1690,19 +1690,21 @@ function clone_contract_run( $state ) {
 		};
 		add_filter( 'clone_post_unsaved_changes_copy_title', $title_filter, 10, 2 );
 		$title_filtered_id = clone_post_unsaved_changes_copy_saved_post( (int) $state['source_id'] );
+		$title_kept_id     = clone_post_unsaved_changes_copy_saved_post( (int) $state['source_id'], 'Contract kept title' );
 		remove_filter( 'clone_post_unsaved_changes_copy_title', $title_filter, 10 );
 		add_filter( 'clone_post_unsaved_changes_copy_title', '__return_empty_string' );
 		$title_fallback_id = clone_post_unsaved_changes_copy_saved_post( (int) $state['source_id'] );
 		remove_filter( 'clone_post_unsaved_changes_copy_title', '__return_empty_string' );
-		foreach ( array( $title_explicit_id, $title_filtered_id, $title_fallback_id ) as $title_id ) {
+		foreach ( array( $title_explicit_id, $title_filtered_id, $title_kept_id, $title_fallback_id ) as $title_id ) {
 			if ( is_int( $title_id ) ) {
 				$result['target_ids'][] = $title_id;
 			}
 		}
 		clone_contract_assert(
 			$result,
-			'copy title: explicit title is used, the filter can replace it, an empty filter result falls back',
+			'copy title: explicit title is used and not filtered, the filter replaces the default, an empty filter result falls back',
 			is_int( $title_explicit_id ) && 'Contract custom title' === get_post( $title_explicit_id )->post_title
+				&& is_int( $title_kept_id ) && 'Contract kept title' === get_post( $title_kept_id )->post_title
 				&& is_int( $title_filtered_id ) && 'Filtered: ' . (int) $state['source_id'] === get_post( $title_filtered_id )->post_title
 				&& is_int( $title_fallback_id ) && clone_post_unsaved_changes_build_copy_title( get_post( (int) $state['source_id'] )->post_title ) === get_post( $title_fallback_id )->post_title,
 			array( $title_explicit_id, $title_filtered_id, $title_fallback_id )
