@@ -2,14 +2,14 @@
 # This file is distributed under the GPLv2 or later.
 msgid ""
 msgstr ""
-"Project-Id-Version: Clone Post with Unsaved Changes to a Draft 1.9.0\n"
+"Project-Id-Version: Clone Post with Unsaved Changes to a Draft 1.10.0\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/clone-post-unsaved-changes\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-29T09:42:53+00:00\n"
+"POT-Creation-Date: 2026-12-29T09:45:35+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.13.0-alpha-16cc7a8\n"
 "X-Domain: clone-post-unsaved-changes\n"
@@ -189,48 +189,48 @@ msgstr ""
 msgid "Copying is turned off for this post."
 msgstr ""
 
-#: includes/list-actions.php:164
-#: includes/list-actions.php:186
-#: includes/list-actions.php:212
+#: includes/list-actions.php:181
+#: includes/list-actions.php:203
+#: includes/list-actions.php:229
 msgid "Copy to new draft"
 msgstr ""
 
-#: includes/list-actions.php:187
+#: includes/list-actions.php:204
 msgid "Copies the last saved version. Unsaved changes are not included."
 msgstr ""
 
 #. translators: %s: post title.
-#: includes/list-actions.php:211
+#: includes/list-actions.php:228
 #, php-format
 msgid "Copy &#8220;%s&#8221; to a new draft"
 msgstr ""
 
 #. translators: %s: post title.
-#: includes/list-actions.php:219
+#: includes/list-actions.php:236
 #, php-format
 msgid "Copy &#8220;%s&#8221; to a new draft and edit it"
 msgstr ""
 
-#: includes/list-actions.php:220
+#: includes/list-actions.php:237
 msgid "Copy and edit"
 msgstr ""
 
-#: includes/list-actions.php:306
+#: includes/list-actions.php:323
 msgid "Copy to new drafts"
 msgstr ""
 
 #. translators: %s: title of the new draft.
-#: includes/list-actions.php:401
+#: includes/list-actions.php:418
 #, php-format
 msgid "Draft created: %s."
 msgstr ""
 
-#: includes/list-actions.php:403
+#: includes/list-actions.php:420
 msgid "Edit draft"
 msgstr ""
 
 #. translators: %d: number of drafts created.
-#: includes/list-actions.php:419
+#: includes/list-actions.php:436
 #, php-format
 msgid "%d draft created."
 msgid_plural "%d drafts created."
@@ -238,7 +238,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of further drafts not listed.
-#: includes/list-actions.php:422
+#: includes/list-actions.php:439
 #, php-format
 msgid "and %d more."
 msgid_plural "and %d more."
@@ -246,7 +246,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: 1: number of posts not copied, 2: maximum posts per bulk copy.
-#: includes/list-actions.php:433
+#: includes/list-actions.php:450
 #, php-format
 msgid "%1$d post was not copied: one bulk action copies at most %2$d posts. Select it again to copy it."
 msgid_plural "%1$d posts were not copied: one bulk action copies at most %2$d posts. Select them again to copy them."
@@ -254,7 +254,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of posts that were not copied.
-#: includes/list-actions.php:445
+#: includes/list-actions.php:462
 #, php-format
 msgid "%d post could not be copied."
 msgid_plural "%d posts could not be copied."
