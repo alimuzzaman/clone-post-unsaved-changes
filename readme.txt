@@ -22,7 +22,7 @@ It works with supported Gutenberg posts, pages, and public REST-enabled custom p
 * Optionally add a **Save As** button to the post sidebar from the dialog (hidden by default to keep the sidebar clutter-free), plus always-available access in the editor's **⋮ (Options)** menu and the **Command Palette** (`Ctrl/⌘ + K`).
 * **Copy to new draft** link under each post on the Posts, Pages and custom post type list screens, plus a **Copy to new drafts** bulk action, for copying saved posts without opening the editor.
 * **Copy to new draft** in the admin bar when you view a post on the site: one click copies it and opens the new draft.
-* **Abilities API**: the `clone-post-unsaved-changes/copy-post` ability lets AI assistants and MCP clients copy a post into a draft, with the same permission checks.
+* **Abilities API**: the `clone-post-unsaved-changes/copy-post` ability lets Abilities API clients, such as AI assistants, copy a post into a draft, with the same permission checks.
 * **WP-CLI**: `wp clone-post-unsaved-changes copy <id>... --user=<user>` copies saved posts into drafts from the command line.
 * A confirmation dialog lets you set the new draft's title before copying (press **Enter** to submit immediately).
 * Smart copy titles avoid stacked suffixes — `(Copy)` automatically increments to `(Copy 2)`, `(Copy 3)`, and so on.
@@ -102,18 +102,18 @@ Development happens on GitHub. Bug reports, feature requests, and pull requests 
 * New: a section on Tools > Site Health > Info shows the plugin version, whether the installed Elementor version is supported, WooCommerce and Abilities API availability, whether WP-Cron is disabled, and how many Save As request records are stored. Useful when asking for support.
 
 = 1.4.0 =
-* New: Abilities API support. On WordPress versions with the Abilities API, the `clone-post-unsaved-changes/copy-post` ability lets AI assistants and MCP clients copy a saved post into a new draft, with the same permission checks as "Copy to new draft".
+* New: Abilities API support. On WordPress versions with the Abilities API, the `clone-post-unsaved-changes/copy-post` ability lets Abilities API clients, such as AI assistants, copy a saved post into a new draft, with the same permission checks as "Copy to new draft". It is available over REST; an MCP server exposes it only when you opt in there.
 
 = 1.3.7 =
 * New: `wp clone-post-unsaved-changes copy <id> --count=3` makes several copies of each post (up to 20), titled "(Copy)", "(Copy 2)", "(Copy 3)".
 
 = 1.3.6 =
 * New: `wp clone-post-unsaved-changes copy <id> --title="New title"` sets the title of the copy.
-* New: `clone_post_unsaved_changes_copy_title` filter to change the title of copies made from the post list, admin bar or WP-CLI.
+* New: `clone_post_unsaved_changes_copy_title` filter to change the default title of copies made from the post list, admin bar, Classic Editor Publish box or WP-CLI.
 
 = 1.3.5 =
 * Improvement: the notice after a bulk copy now links to the new drafts (the first five).
-* Improvement: one bulk action copies at most 50 posts, so a very large selection cannot time out half way. Posts over the limit are reported in a notice. Change the limit with the `clone_post_unsaved_changes_bulk_copy_limit` filter.
+* Improvement: one bulk action copies at most 50 posts, which makes a timeout on a very large selection less likely. Posts over the limit are reported in a notice. Change the limit with the `clone_post_unsaved_changes_bulk_copy_limit` filter.
 
 = 1.3.4 =
 * New: "Copy and edit" link under each post on the list screens. It copies the post and opens the new draft in the editor.
@@ -126,13 +126,15 @@ Development happens on GitHub. Bug reports, feature requests, and pull requests 
 
 = 1.3.1 =
 * Improvement: expired Save As request records are now also cleaned up after each successful copy, so they no longer pile up in the options table on sites where WP-Cron is disabled.
+* Fix: a Save As request that runs longer than five minutes keeps its result, so retrying it returns the same draft instead of creating a second one.
 
 = 1.3.0 =
 * New: WP-CLI command `wp clone-post-unsaved-changes copy <id>... --user=<user>` copies one or more saved posts into new drafts. Add `--porcelain` to print only the new draft IDs.
 
 = 1.2.1 =
 * New: "Copy to new draft" link in the admin bar when viewing a post, page or custom post type entry. It copies the saved post and opens the new draft.
-* New: `clone_post_unsaved_changes_enable_copy_actions` filter to hide the list and admin bar copy actions for some or all posts.
+* New: `clone_post_unsaved_changes_enable_copy_actions` filter to hide the row and admin bar copy links for some or all posts. Such posts are also refused by the bulk action.
+* Fix: the "Copy to new drafts" bulk action is no longer offered on list screens of post types that cannot be copied.
 
 = 1.2.0 =
 * New: "Copy to new draft" link under each post on the Posts, Pages and custom post type list screens.

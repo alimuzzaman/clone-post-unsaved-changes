@@ -93,15 +93,33 @@ function clone_post_unsaved_changes_register_abilities() {
 }
 
 /**
- * Permission check for the copy ability: the same rules as "Copy to new draft".
+ * Read the post ID from ability input, accepting positive whole numbers only.
  *
  * @param mixed $input Ability input.
- * @return true|WP_Error
+ * @return int Post ID, or 0 when the input has none.
+ */
+function clone_post_unsaved_changes_ability_post_id( $input ) {
+	$raw = is_array( $input ) && isset( $input['post_id'] ) ? $input['post_id'] : 0;
+	if ( is_int( $raw ) ) {
+		return $raw > 0 ? $raw : 0;
+	}
+
+	return is_string( $raw ) && 1 === preg_match( '/^[1-9][0-9]*$/', $raw ) ? (int) $raw : 0;
+}
+
+/**
+ * Permission check for the copy ability: may this user copy this post at all?
+ *
+ * Answers yes or no from capabilities alone, with the same answer for a post
+ * that does not exist and one the user may not copy. The source rules that
+ * come with a specific message (post type, Elementor, the copy-actions
+ * filter) are checked when the ability runs.
+ *
+ * @param mixed $input Ability input.
+ * @return bool
  */
 function clone_post_unsaved_changes_ability_can_copy( $input = null ) {
-	$post_id = is_array( $input ) && isset( $input['post_id'] ) ? absint( $input['post_id'] ) : 0;
-
-	return clone_post_unsaved_changes_can_copy_saved_post( $post_id ? get_post( $post_id ) : null );
+	return true === clone_post_unsaved_changes_user_can_copy( clone_post_unsaved_changes_ability_post_id( $input ) );
 }
 
 /**
@@ -111,7 +129,7 @@ function clone_post_unsaved_changes_ability_can_copy( $input = null ) {
  * @return array<string, mixed>|WP_Error
  */
 function clone_post_unsaved_changes_ability_copy( $input = null ) {
-	$post_id = is_array( $input ) && isset( $input['post_id'] ) ? absint( $input['post_id'] ) : 0;
+	$post_id = clone_post_unsaved_changes_ability_post_id( $input );
 	$title   = is_array( $input ) && isset( $input['title'] ) && is_string( $input['title'] ) ? $input['title'] : '';
 
 	$target_id = clone_post_unsaved_changes_copy_saved_post( $post_id, $title );
@@ -121,7 +139,7 @@ function clone_post_unsaved_changes_ability_copy( $input = null ) {
 
 	return array(
 		'id'       => (int) $target_id,
-		'title'    => (string) get_post_field( 'post_title', $target_id ),
+		'title'    => (string) get_post_field( 'post_title', $target_id, 'raw' ),
 		'status'   => (string) get_post_status( $target_id ),
 		'edit_url' => (string) get_edit_post_link( $target_id, 'raw' ),
 	);

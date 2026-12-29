@@ -1690,19 +1690,21 @@ function clone_contract_run( $state ) {
 		};
 		add_filter( 'clone_post_unsaved_changes_copy_title', $title_filter, 10, 2 );
 		$title_filtered_id = clone_post_unsaved_changes_copy_saved_post( (int) $state['source_id'] );
+		$title_kept_id     = clone_post_unsaved_changes_copy_saved_post( (int) $state['source_id'], 'Contract kept title' );
 		remove_filter( 'clone_post_unsaved_changes_copy_title', $title_filter, 10 );
 		add_filter( 'clone_post_unsaved_changes_copy_title', '__return_empty_string' );
 		$title_fallback_id = clone_post_unsaved_changes_copy_saved_post( (int) $state['source_id'] );
 		remove_filter( 'clone_post_unsaved_changes_copy_title', '__return_empty_string' );
-		foreach ( array( $title_explicit_id, $title_filtered_id, $title_fallback_id ) as $title_id ) {
+		foreach ( array( $title_explicit_id, $title_filtered_id, $title_kept_id, $title_fallback_id ) as $title_id ) {
 			if ( is_int( $title_id ) ) {
 				$result['target_ids'][] = $title_id;
 			}
 		}
 		clone_contract_assert(
 			$result,
-			'copy title: explicit title is used, the filter can replace it, an empty filter result falls back',
+			'copy title: explicit title is used and not filtered, the filter replaces the default, an empty filter result falls back',
 			is_int( $title_explicit_id ) && 'Contract custom title' === get_post( $title_explicit_id )->post_title
+				&& is_int( $title_kept_id ) && 'Contract kept title' === get_post( $title_kept_id )->post_title
 				&& is_int( $title_filtered_id ) && 'Filtered: ' . (int) $state['source_id'] === get_post( $title_filtered_id )->post_title
 				&& is_int( $title_fallback_id ) && clone_post_unsaved_changes_build_copy_title( get_post( (int) $state['source_id'] )->post_title ) === get_post( $title_fallback_id )->post_title,
 			array( $title_explicit_id, $title_filtered_id, $title_fallback_id )
@@ -1760,6 +1762,28 @@ function clone_contract_run( $state ) {
 				is_wp_error( $ability_denied ) && is_wp_error( $ability_invalid ) && clone_contract_count_posts() === $ability_count,
 				array( is_wp_error( $ability_denied ) ? $ability_denied->get_error_code() : $ability_denied, is_wp_error( $ability_invalid ) ? $ability_invalid->get_error_code() : $ability_invalid )
 			);
+
+			// A caller without permission learns nothing about which posts exist,
+			// and no site filter runs for them.
+			$ability_probe_calls = 0;
+			$ability_probe       = static function ( $enabled ) use ( &$ability_probe_calls ) {
+				++$ability_probe_calls;
+				return $enabled;
+			};
+			add_filter( 'clone_post_unsaved_changes_enable_copy_actions', $ability_probe );
+			wp_set_current_user( 0 );
+			$ability_probe_existing = clone_post_unsaved_changes_ability_can_copy( array( 'post_id' => (int) $state['source_id'] ) );
+			$ability_probe_missing  = clone_post_unsaved_changes_ability_can_copy( array( 'post_id' => PHP_INT_MAX ) );
+			$ability_probe_negative = clone_post_unsaved_changes_ability_can_copy( array( 'post_id' => -1 * (int) $state['source_id'] ) );
+			wp_set_current_user( (int) $state['user_id'] );
+			$ability_probe_negative_admin = clone_post_unsaved_changes_ability_can_copy( array( 'post_id' => -1 * (int) $state['source_id'] ) );
+			remove_filter( 'clone_post_unsaved_changes_enable_copy_actions', $ability_probe );
+			clone_contract_assert(
+				$result,
+				'copy-post permission check gives the same answer for existing and missing posts and rejects a negative ID',
+				false === $ability_probe_existing && false === $ability_probe_missing && false === $ability_probe_negative && false === $ability_probe_negative_admin && 0 === $ability_probe_calls,
+				array( $ability_probe_existing, $ability_probe_missing, $ability_probe_negative, $ability_probe_negative_admin, $ability_probe_calls )
+			);
 		}
 	}
 
@@ -1781,6 +1805,59 @@ function clone_contract_run( $state ) {
 		);
 	}
 
+	// A title filter that adds a prefix adds it once per copy.
+	if ( function_exists( 'clone_post_unsaved_changes_copy_saved_posts' ) ) {
+		$prefix_filter = static function ( $title ) {
+			return 'Draft: ' . $title;
+		};
+		add_filter( 'clone_post_unsaved_changes_copy_title', $prefix_filter );
+		$prefix_outcome = clone_post_unsaved_changes_copy_saved_posts( array( (int) $state['source_id'] ), '', 3 );
+		remove_filter( 'clone_post_unsaved_changes_copy_title', $prefix_filter );
+		$prefix_titles = array();
+		foreach ( isset( $prefix_outcome['drafts'] ) ? $prefix_outcome['drafts'] : array() as $prefix_draft ) {
+			$result['target_ids'][] = (int) $prefix_draft['target_id'];
+			$prefix_titles[]        = get_post_field( 'post_title', (int) $prefix_draft['target_id'], 'raw' );
+		}
+		$prefix_ok = 3 === count( $prefix_titles ) && 3 === count( array_unique( $prefix_titles ) );
+		foreach ( $prefix_titles as $prefix_title ) {
+			$prefix_ok = $prefix_ok && 1 === substr_count( $prefix_title, 'Draft: ' );
+		}
+		clone_contract_assert( $result, 'count applies the title filter once per copy', $prefix_ok, $prefix_titles );
+	}
+
+	// A Classic Editor post type that is not REST-enabled, the default for
+	// custom post types, can be copied too.
+	if ( function_exists( 'clone_post_unsaved_changes_copy_saved_post' ) ) {
+		register_post_type(
+			'clone_contract_plain',
+			array(
+				'public'       => true,
+				'show_in_rest' => false,
+				'supports'     => array( 'title', 'editor' ),
+			)
+		);
+		$plain_source_id = wp_insert_post(
+			array(
+				'post_type'    => 'clone_contract_plain',
+				'post_status'  => 'publish',
+				'post_title'   => 'Contract plain source',
+				'post_content' => 'Plain content.',
+			)
+		);
+		$plain_target_id = clone_post_unsaved_changes_copy_saved_post( (int) $plain_source_id );
+		clone_contract_assert(
+			$result,
+			'saved copy works for a post type without REST support',
+			is_int( $plain_target_id ) && 'draft' === get_post_status( $plain_target_id ) && 'clone_contract_plain' === get_post_type( $plain_target_id ) && 'Plain content.' === get_post_field( 'post_content', $plain_target_id, 'raw' ),
+			is_wp_error( $plain_target_id ) ? $plain_target_id->get_error_code() : $plain_target_id
+		);
+		if ( is_int( $plain_target_id ) ) {
+			wp_delete_post( $plain_target_id, true );
+		}
+		wp_delete_post( (int) $plain_source_id, true );
+		unregister_post_type( 'clone_contract_plain' );
+	}
+
 	// Expired idempotency records are removed without WP-Cron; valid and
 	// legacy records stay.
 	if ( function_exists( 'clone_post_unsaved_changes_sweep_expired_idempotency' ) ) {
@@ -1790,7 +1867,19 @@ function clone_contract_run( $state ) {
 		add_option( $sweep_expired, array( 'hash' => 'x', 'target_id' => 1, 'expires_at' => time() - 10 ), '', false );
 		add_option( $sweep_valid, array( 'hash' => 'x', 'target_id' => 1, 'expires_at' => time() + HOUR_IN_SECONDS ), '', false );
 		add_option( $sweep_legacy, array( 'hash' => 'x', 'target_id' => 1 ), '', false );
+		// A reservation whose copy may still be running, and one long abandoned.
+		$sweep_running   = 'clone_post_unsaved_changes_' . md5( 'contract-running-' . wp_generate_uuid4() );
+		$sweep_abandoned = 'clone_post_unsaved_changes_' . md5( 'contract-abandoned-' . wp_generate_uuid4() );
+		add_option( $sweep_running, array( 'hash' => 'x', 'target_id' => 0, 'expires_at' => time() - 10 ), '', false );
+		add_option( $sweep_abandoned, array( 'hash' => 'x', 'target_id' => 0, 'expires_at' => time() - 2 * HOUR_IN_SECONDS ), '', false );
 		$sweep_removed = clone_post_unsaved_changes_sweep_expired_idempotency( 100000 );
+		clone_contract_assert(
+			$result,
+			'sweep keeps a recently expired unfinished reservation and removes an abandoned one',
+			is_array( get_option( $sweep_running, false ) ) && false === get_option( $sweep_abandoned, false ),
+			$sweep_removed
+		);
+		delete_option( $sweep_running );
 		clone_contract_assert(
 			$result,
 			'sweep removes expired idempotency records and keeps valid and legacy ones',
