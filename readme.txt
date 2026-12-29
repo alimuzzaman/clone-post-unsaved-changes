@@ -4,7 +4,7 @@ Tags: duplicate post, duplicate page, clone, copy, draft
 Requires at least: 6.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.8.0
+Stable tag: 1.3.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -97,22 +97,22 @@ Development happens on GitHub. Bug reports, feature requests, and pull requests 
 
 == Changelog ==
 
-= 1.8.0 =
+= 1.3.4 =
 * New: "Copy and edit" link under each post on the list screens. It copies the post and opens the new draft in the editor.
 
-= 1.7.0 =
+= 1.3.3 =
 * New: "Copy to new draft" link in the Publish box of the Classic Editor. It copies the last saved version of the post and opens the new draft.
 
-= 1.6.0 =
+= 1.3.2 =
 * New: "Copy to new draft" (post list, bulk action, admin bar and WP-CLI) now also copies posts of post types that use the Classic Editor. Save As in the editor still needs the block editor.
 
-= 1.5.0 =
+= 1.3.1 =
 * Improvement: expired Save As request records are now also cleaned up after each successful copy, so they no longer pile up in the options table on sites where WP-Cron is disabled.
 
-= 1.4.0 =
+= 1.3.0 =
 * New: WP-CLI command `wp clone-post-unsaved-changes copy <id>... --user=<user>` copies one or more saved posts into new drafts. Add `--porcelain` to print only the new draft IDs.
 
-= 1.3.0 =
+= 1.2.1 =
 * New: "Copy to new draft" link in the admin bar when viewing a post, page or custom post type entry. It copies the saved post and opens the new draft.
 * New: `clone_post_unsaved_changes_enable_copy_actions` filter to hide the list and admin bar copy actions for some or all posts.
 
@@ -156,22 +156,22 @@ Development happens on GitHub. Bug reports, feature requests, and pull requests 
 
 == Upgrade Notice ==
 
-= 1.8.0 =
+= 1.3.4 =
 Adds a Copy and edit link to the post list.
 
-= 1.7.0 =
+= 1.3.3 =
 Adds a Copy to new draft link to the Classic Editor Publish box.
 
-= 1.6.0 =
+= 1.3.2 =
 Copy to new draft now works for post types that use the Classic Editor.
 
-= 1.5.0 =
+= 1.3.1 =
 Cleans up expired Save As request records on sites where WP-Cron is disabled.
 
-= 1.4.0 =
+= 1.3.0 =
 Adds a WP-CLI command to copy saved posts into new drafts.
 
-= 1.3.0 =
+= 1.2.1 =
 Adds a "Copy to new draft" link to the admin bar and a filter to turn the copy actions off.
 
 = 1.2.0 =
