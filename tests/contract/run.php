@@ -1730,6 +1730,39 @@ function clone_contract_run( $state ) {
 		);
 	}
 
+	// Abilities API: the copy ability follows the same rules as the list copy.
+	if ( function_exists( 'wp_get_ability' ) && function_exists( 'clone_post_unsaved_changes_ability_copy' ) ) {
+		$ability = wp_get_ability( 'clone-post-unsaved-changes/copy-post' );
+		clone_contract_assert( $result, 'copy-post ability is registered', null !== $ability, null );
+		if ( $ability ) {
+			$ability_input  = array( 'post_id' => (int) $state['source_id'], 'title' => 'Contract ability copy' );
+			$ability_output = $ability->execute( $ability_input );
+			if ( is_array( $ability_output ) && ! empty( $ability_output['id'] ) ) {
+				$result['target_ids'][] = (int) $ability_output['id'];
+			}
+			clone_contract_assert(
+				$result,
+				'copy-post ability creates a draft with the requested title',
+				is_array( $ability_output )
+					&& 'draft' === $ability_output['status']
+					&& 'Contract ability copy' === $ability_output['title']
+					&& 'draft' === get_post_status( (int) $ability_output['id'] ),
+				is_wp_error( $ability_output ) ? $ability_output->get_error_message() : $ability_output
+			);
+			$ability_count = clone_contract_count_posts();
+			wp_set_current_user( 0 );
+			$ability_denied = $ability->execute( $ability_input );
+			wp_set_current_user( (int) $state['user_id'] );
+			$ability_invalid = $ability->execute( array( 'post_id' => 'abc' ) );
+			clone_contract_assert(
+				$result,
+				'copy-post ability refuses a logged-out caller and invalid input, creating nothing',
+				is_wp_error( $ability_denied ) && is_wp_error( $ability_invalid ) && clone_contract_count_posts() === $ability_count,
+				array( is_wp_error( $ability_denied ) ? $ability_denied->get_error_code() : $ability_denied, is_wp_error( $ability_invalid ) ? $ability_invalid->get_error_code() : $ability_invalid )
+			);
+		}
+	}
+
 	// Expired idempotency records are removed without WP-Cron; valid and
 	// legacy records stay.
 	if ( function_exists( 'clone_post_unsaved_changes_sweep_expired_idempotency' ) ) {
