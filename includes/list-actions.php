@@ -373,9 +373,13 @@ function clone_post_unsaved_changes_handle_bulk_copy( $sendback, $action, $post_
 	 * Each copy runs in the same request, so a very large selection can time
 	 * out. Posts over the limit are left alone and reported in the notice.
 	 *
+	 * A value that is not a whole number of 1 or more is ignored and the
+	 * default applies.
+	 *
 	 * @param int $limit Maximum posts copied per bulk action. Default 50.
 	 */
-	$limit   = max( 1, absint( apply_filters( 'clone_post_unsaved_changes_bulk_copy_limit', 50 ) ) );
+	$limit   = apply_filters( 'clone_post_unsaved_changes_bulk_copy_limit', 50 );
+	$limit   = is_numeric( $limit ) && (int) $limit >= 1 ? (int) $limit : 50;
 	$skipped = max( 0, count( $post_ids ) - $limit );
 	foreach ( array_slice( $post_ids, 0, $limit ) as $post_id ) {
 		$result = clone_post_unsaved_changes_copy_saved_post( $post_id );
@@ -471,7 +475,7 @@ function clone_post_unsaved_changes_render_list_notice() {
 			esc_html(
 				sprintf(
 					/* translators: 1: number of posts not copied, 2: maximum posts per bulk copy. */
-					_n( '%1$d post was not copied: one bulk action copies at most %2$d posts. Select it again to copy it.', '%1$d posts were not copied: one bulk action copies at most %2$d posts. Select them again to copy them.', $skipped, 'clone-post-unsaved-changes' ),
+					_n( '%1$d post was not copied: the limit for one bulk action is %2$d. Select it again to copy it.', '%1$d posts were not copied: the limit for one bulk action is %2$d. Select them again to copy them.', $skipped, 'clone-post-unsaved-changes' ),
 					$skipped,
 					isset( $notice['limit'] ) ? absint( $notice['limit'] ) : 0
 				)

@@ -99,7 +99,7 @@ Development happens on GitHub. Bug reports, feature requests, and pull requests 
 
 = 1.3.5 =
 * Improvement: the notice after a bulk copy now links to the new drafts (the first five).
-* Improvement: one bulk action copies at most 50 posts, so a very large selection cannot time out half way. Posts over the limit are reported in a notice. Change the limit with the `clone_post_unsaved_changes_bulk_copy_limit` filter.
+* Improvement: one bulk action copies at most 50 posts, which makes a timeout on a very large selection less likely. Posts over the limit are reported in a notice. Change the limit with the `clone_post_unsaved_changes_bulk_copy_limit` filter.
 
 = 1.3.4 =
 * New: "Copy and edit" link under each post on the list screens. It copies the post and opens the new draft in the editor.
