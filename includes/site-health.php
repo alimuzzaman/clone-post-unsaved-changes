@@ -88,8 +88,10 @@ function clone_post_unsaved_changes_count_idempotency_records() {
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Count of plugin-owned idempotency options for Site Health; no core API counts options by prefix.
 	return (int) $wpdb->get_var(
 		$wpdb->prepare(
-			"SELECT COUNT(*) FROM {$wpdb->options} WHERE option_name LIKE %s",
-			$wpdb->esc_like( 'clone_post_unsaved_changes_' ) . '%'
+			"SELECT COUNT(*) FROM {$wpdb->options} WHERE option_name LIKE %s AND CHAR_LENGTH( option_name ) = %d",
+			$wpdb->esc_like( 'clone_post_unsaved_changes_' ) . '%',
+			// Records are named by an md5 hash; other options with the prefix are not records.
+			strlen( 'clone_post_unsaved_changes_' ) + 32
 		)
 	);
 }
