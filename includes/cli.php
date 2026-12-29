@@ -65,12 +65,26 @@ function clone_post_unsaved_changes_cli_copy( $args, $assoc_args ) {
 	if ( ! get_current_user_id() ) {
 		WP_CLI::error( 'Pass --user=<id|login|email>: the new drafts are created as that user.' );
 	}
+	foreach ( $args as $arg ) {
+		// "42abc" would otherwise be read as post 42.
+		if ( 1 !== preg_match( '/^[1-9][0-9]*$/', (string) $arg ) ) {
+			WP_CLI::error( sprintf( '"%s" is not a post ID. Nothing was copied.', $arg ) );
+		}
+	}
 
-	$title = isset( $assoc_args['title'] ) ? (string) $assoc_args['title'] : '';
+	// A bare --title arrives as true, which would become the title "1".
+	if ( isset( $assoc_args['title'] ) && ( ! is_string( $assoc_args['title'] ) || '' === trim( $assoc_args['title'] ) ) ) {
+		WP_CLI::error( '--title needs a value, for example --title="Spring campaign".' );
+	}
+	$title = isset( $assoc_args['title'] ) ? $assoc_args['title'] : '';
 	if ( '' !== $title && count( array_unique( array_map( 'absint', $args ) ) ) > 1 ) {
 		WP_CLI::error( '--title works with a single ID: several copies would get the same title.' );
 	}
 
+	// Whole numbers only: "2.9" and "3abc" are mistakes, not 2 and 3.
+	if ( isset( $assoc_args['count'] ) && ( ! is_string( $assoc_args['count'] ) || 1 !== preg_match( '/^[0-9]+$/', $assoc_args['count'] ) ) ) {
+		WP_CLI::error( '--count must be a number from 1 to 20.' );
+	}
 	$count = isset( $assoc_args['count'] ) ? (int) $assoc_args['count'] : 1;
 	if ( $count < 1 || $count > 20 ) {
 		WP_CLI::error( '--count must be a number from 1 to 20.' );
@@ -130,8 +144,9 @@ function clone_post_unsaved_changes_copy_saved_posts( $source_ids, $title = '', 
 				'source_id' => $source_id,
 				'target_id' => (int) $result,
 			);
-			// Number the next copy from this one: "(Copy)" then "(Copy 2)".
-			$copy_title = clone_post_unsaved_changes_build_copy_title( get_post_field( 'post_title', (int) $result ) );
+			// Number the next copy from this one: "(Copy)" then "(Copy 2)". The
+			// title filter has already shaped the first title and is not run again.
+			$copy_title = clone_post_unsaved_changes_build_copy_title( get_post_field( 'post_title', (int) $result, 'raw' ) );
 		}
 	}
 

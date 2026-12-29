@@ -106,11 +106,11 @@ Development happens on GitHub. Bug reports, feature requests, and pull requests 
 
 = 1.3.6 =
 * New: `wp clone-post-unsaved-changes copy <id> --title="New title"` sets the title of the copy.
-* New: `clone_post_unsaved_changes_copy_title` filter to change the title of copies made from the post list, admin bar or WP-CLI.
+* New: `clone_post_unsaved_changes_copy_title` filter to change the default title of copies made from the post list, admin bar, Classic Editor Publish box or WP-CLI.
 
 = 1.3.5 =
 * Improvement: the notice after a bulk copy now links to the new drafts (the first five).
-* Improvement: one bulk action copies at most 50 posts, so a very large selection cannot time out half way. Posts over the limit are reported in a notice. Change the limit with the `clone_post_unsaved_changes_bulk_copy_limit` filter.
+* Improvement: one bulk action copies at most 50 posts, which makes a timeout on a very large selection less likely. Posts over the limit are reported in a notice. Change the limit with the `clone_post_unsaved_changes_bulk_copy_limit` filter.
 
 = 1.3.4 =
 * New: "Copy and edit" link under each post on the list screens. It copies the post and opens the new draft in the editor.
@@ -123,13 +123,15 @@ Development happens on GitHub. Bug reports, feature requests, and pull requests 
 
 = 1.3.1 =
 * Improvement: expired Save As request records are now also cleaned up after each successful copy, so they no longer pile up in the options table on sites where WP-Cron is disabled.
+* Fix: a Save As request that runs longer than five minutes keeps its result, so retrying it returns the same draft instead of creating a second one.
 
 = 1.3.0 =
 * New: WP-CLI command `wp clone-post-unsaved-changes copy <id>... --user=<user>` copies one or more saved posts into new drafts. Add `--porcelain` to print only the new draft IDs.
 
 = 1.2.1 =
 * New: "Copy to new draft" link in the admin bar when viewing a post, page or custom post type entry. It copies the saved post and opens the new draft.
-* New: `clone_post_unsaved_changes_enable_copy_actions` filter to hide the list and admin bar copy actions for some or all posts.
+* New: `clone_post_unsaved_changes_enable_copy_actions` filter to hide the row and admin bar copy links for some or all posts. Such posts are also refused by the bulk action.
+* Fix: the "Copy to new drafts" bulk action is no longer offered on list screens of post types that cannot be copied.
 
 = 1.2.0 =
 * New: "Copy to new draft" link under each post on the Posts, Pages and custom post type list screens.
