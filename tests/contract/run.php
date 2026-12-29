@@ -1629,6 +1629,39 @@ function clone_contract_run( $state ) {
 		);
 	}
 
+	// A Classic Editor post type that is not REST-enabled, the default for
+	// custom post types, can be copied too.
+	if ( function_exists( 'clone_post_unsaved_changes_copy_saved_post' ) ) {
+		register_post_type(
+			'clone_contract_plain',
+			array(
+				'public'       => true,
+				'show_in_rest' => false,
+				'supports'     => array( 'title', 'editor' ),
+			)
+		);
+		$plain_source_id = wp_insert_post(
+			array(
+				'post_type'    => 'clone_contract_plain',
+				'post_status'  => 'publish',
+				'post_title'   => 'Contract plain source',
+				'post_content' => 'Plain content.',
+			)
+		);
+		$plain_target_id = clone_post_unsaved_changes_copy_saved_post( (int) $plain_source_id );
+		clone_contract_assert(
+			$result,
+			'saved copy works for a post type without REST support',
+			is_int( $plain_target_id ) && 'draft' === get_post_status( $plain_target_id ) && 'clone_contract_plain' === get_post_type( $plain_target_id ) && 'Plain content.' === get_post_field( 'post_content', $plain_target_id, 'raw' ),
+			is_wp_error( $plain_target_id ) ? $plain_target_id->get_error_code() : $plain_target_id
+		);
+		if ( is_int( $plain_target_id ) ) {
+			wp_delete_post( $plain_target_id, true );
+		}
+		wp_delete_post( (int) $plain_source_id, true );
+		unregister_post_type( 'clone_contract_plain' );
+	}
+
 	// Expired idempotency records are removed without WP-Cron; valid and
 	// legacy records stay.
 	if ( function_exists( 'clone_post_unsaved_changes_sweep_expired_idempotency' ) ) {

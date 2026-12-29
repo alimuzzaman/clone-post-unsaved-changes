@@ -616,7 +616,9 @@ function clone_post_unsaved_changes_elementor_payload_depth_is_safe( $value, $de
  * @return true|WP_Error
  */
 function clone_post_unsaved_changes_validate_source( $source, $type, $editor ) {
-	if ( ! $type || ! $type->show_in_rest ) {
+	// A saved copy is made on the server and does not go through the REST API,
+	// so only editor copies need a REST-enabled post type.
+	if ( ! $type || ( 'saved' !== $editor && ! $type->show_in_rest ) ) {
 		return new WP_Error( 'clone_post_unsaved_changes_unsupported_post_type', __( 'This post type is not supported by Save As.', 'clone-post-unsaved-changes' ), array( 'status' => 400 ) );
 	}
 	/**
