@@ -1605,6 +1605,30 @@ function clone_contract_run( $state ) {
 		}
 	}
 
+	// Saved copies work for post types that use the Classic Editor; the REST
+	// endpoint still requires the block editor.
+	if ( function_exists( 'clone_post_unsaved_changes_copy_saved_post' ) ) {
+		add_filter( 'use_block_editor_for_post_type', '__return_false', 99 );
+		$classic_target_id = clone_post_unsaved_changes_copy_saved_post( (int) $state['source_id'] );
+		$classic_body               = clone_contract_success_body( $state );
+		$classic_body['request_id'] = wp_generate_uuid4();
+		$classic_rest               = clone_contract_response_info( clone_contract_dispatch( $classic_body, $state['user_id'], $state['nonce'] ) );
+		remove_filter( 'use_block_editor_for_post_type', '__return_false', 99 );
+		if ( is_int( $classic_target_id ) ) {
+			$result['target_ids'][] = $classic_target_id;
+		}
+		if ( ! empty( $classic_rest['data']['id'] ) ) {
+			$result['target_ids'][] = (int) $classic_rest['data']['id'];
+		}
+		clone_contract_assert( $result, 'saved copy works when the post type uses the Classic Editor', is_int( $classic_target_id ) && 'draft' === get_post_status( $classic_target_id ), is_wp_error( $classic_target_id ) ? $classic_target_id->get_error_code() : $classic_target_id );
+		clone_contract_assert(
+			$result,
+			'REST Save As still requires the block editor',
+			isset( $classic_rest['data']['code'] ) && 'clone_post_unsaved_changes_unsupported_editor' === $classic_rest['data']['code'],
+			$classic_rest
+		);
+	}
+
 	// Expired idempotency records are removed without WP-Cron; valid and
 	// legacy records stay.
 	if ( function_exists( 'clone_post_unsaved_changes_sweep_expired_idempotency' ) ) {
