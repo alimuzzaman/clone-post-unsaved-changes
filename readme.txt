@@ -4,7 +4,7 @@ Tags: duplicate post, duplicate page, clone, copy, draft
 Requires at least: 6.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.3.0
+Stable tag: 1.2.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -88,7 +88,7 @@ Development happens on GitHub. Bug reports, feature requests, and pull requests 
 
 == Changelog ==
 
-= 1.3.0 =
+= 1.2.1 =
 * New: "Copy to new draft" link in the admin bar when viewing a post, page or custom post type entry. It copies the saved post and opens the new draft.
 * New: `clone_post_unsaved_changes_enable_copy_actions` filter to hide the list and admin bar copy actions for some or all posts.
 
@@ -132,7 +132,7 @@ Development happens on GitHub. Bug reports, feature requests, and pull requests 
 
 == Upgrade Notice ==
 
-= 1.3.0 =
+= 1.2.1 =
 Adds a "Copy to new draft" link to the admin bar and a filter to turn the copy actions off.
 
 = 1.2.0 =
