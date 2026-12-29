@@ -87,8 +87,21 @@ function clone_post_unsaved_changes_request_params( WP_REST_Request $request ) {
  * @return true|WP_Error
  */
 function clone_post_unsaved_changes_can_create_draft( WP_REST_Request $request ) {
-	$params    = clone_post_unsaved_changes_request_params( $request );
-	$source_id = isset( $params['source_id'] ) ? absint( $params['source_id'] ) : 0;
+	$params = clone_post_unsaved_changes_request_params( $request );
+
+	return clone_post_unsaved_changes_user_can_copy( isset( $params['source_id'] ) ? absint( $params['source_id'] ) : 0 );
+}
+
+/**
+ * Check that the current user may edit the source and create a post of its type.
+ *
+ * Shared by the REST endpoint and the list-table copy actions.
+ *
+ * @param int $source_id Source post ID.
+ * @return true|WP_Error
+ */
+function clone_post_unsaved_changes_user_can_copy( $source_id ) {
+	$source_id = absint( $source_id );
 	if ( ! $source_id ) {
 		return new WP_Error(
 			'clone_post_unsaved_changes_forbidden_source',
@@ -220,49 +233,11 @@ function clone_post_unsaved_changes_create_draft( WP_REST_Request $request ) {
 	// request cannot leave an orphaned idempotency option indefinitely.
 	wp_schedule_single_event( $expires_at, 'clone_post_unsaved_changes_expire_idempotency', array( $option ) );
 
-	$target_id = 'woocommerce' === $adapter
-		? clone_post_unsaved_changes_insert_woocommerce_draft( $source, $valid )
-		: clone_post_unsaved_changes_insert_draft( $source, $valid );
+	$target_id = clone_post_unsaved_changes_run_clone( $source, $valid, $adapter );
 	if ( is_wp_error( $target_id ) ) {
 		clone_post_unsaved_changes_release_idempotency( $option );
 		return $target_id;
 	}
-
-	try {
-		if ( 'elementor' === $valid['editor'] ) {
-			$elementor = clone_post_unsaved_changes_clone_elementor_document( $source, $target_id, $valid['edited']['elementor'] );
-			if ( is_wp_error( $elementor ) ) {
-				clone_post_unsaved_changes_rollback_draft( $target_id, $adapter );
-				clone_post_unsaved_changes_release_idempotency( $option );
-				return $elementor;
-			}
-		}
-
-		$custom_data = clone_post_unsaved_changes_clone_custom_data( $target_id, $source, $valid, $adapter );
-		if ( is_wp_error( $custom_data ) ) {
-			clone_post_unsaved_changes_rollback_draft( $target_id, $adapter );
-			clone_post_unsaved_changes_release_idempotency( $option );
-			return $custom_data;
-		}
-	} catch ( Throwable $exception ) {
-		clone_post_unsaved_changes_rollback_draft( $target_id, $adapter );
-		clone_post_unsaved_changes_release_idempotency( $option );
-		return new WP_Error(
-			'clone_post_unsaved_changes_adapter_failed',
-			__( 'Save As failed while copying extended post data.', 'clone-post-unsaved-changes' ),
-			array( 'status' => 500 )
-		);
-	}
-
-	/**
-	 * Fires after a draft copy has been fully populated and verified.
-	 *
-	 * @param int                  $target_id New draft post ID.
-	 * @param WP_Post              $source    Source post object.
-	 * @param array<string, mixed> $valid     Validated REST request data.
-	 * @param string               $adapter   Active adapter ('core', 'woocommerce', 'elementor').
-	 */
-	do_action( 'clone_post_unsaved_changes_after_clone', $target_id, $source, $valid, $adapter );
 
 	update_option(
 		$option,
@@ -285,6 +260,61 @@ function clone_post_unsaved_changes_create_draft( WP_REST_Request $request ) {
 		),
 		201
 	);
+}
+
+/**
+ * Create and fully populate the draft for an already validated request.
+ *
+ * Inserts the draft through the adapter, copies Elementor and custom-table
+ * data, and deletes the draft again when any of those steps fails.
+ *
+ * @param WP_Post              $source  Source post.
+ * @param array<string, mixed> $valid   Validated request data.
+ * @param string               $adapter Active adapter ('core', 'woocommerce', 'elementor').
+ * @return int|WP_Error New draft ID.
+ */
+function clone_post_unsaved_changes_run_clone( $source, $valid, $adapter ) {
+	$target_id = 'woocommerce' === $adapter
+		? clone_post_unsaved_changes_insert_woocommerce_draft( $source, $valid )
+		: clone_post_unsaved_changes_insert_draft( $source, $valid );
+	if ( is_wp_error( $target_id ) ) {
+		return $target_id;
+	}
+
+	try {
+		if ( 'elementor' === $valid['editor'] ) {
+			$elementor = clone_post_unsaved_changes_clone_elementor_document( $source, $target_id, $valid['edited']['elementor'] );
+			if ( is_wp_error( $elementor ) ) {
+				clone_post_unsaved_changes_rollback_draft( $target_id, $adapter );
+				return $elementor;
+			}
+		}
+
+		$custom_data = clone_post_unsaved_changes_clone_custom_data( $target_id, $source, $valid, $adapter );
+		if ( is_wp_error( $custom_data ) ) {
+			clone_post_unsaved_changes_rollback_draft( $target_id, $adapter );
+			return $custom_data;
+		}
+	} catch ( Throwable $exception ) {
+		clone_post_unsaved_changes_rollback_draft( $target_id, $adapter );
+		return new WP_Error(
+			'clone_post_unsaved_changes_adapter_failed',
+			__( 'Save As failed while copying extended post data.', 'clone-post-unsaved-changes' ),
+			array( 'status' => 500 )
+		);
+	}
+
+	/**
+	 * Fires after a draft copy has been fully populated and verified.
+	 *
+	 * @param int                  $target_id New draft post ID.
+	 * @param WP_Post              $source    Source post object.
+	 * @param array<string, mixed> $valid     Validated REST request data.
+	 * @param string               $adapter   Active adapter ('core', 'woocommerce', 'elementor').
+	 */
+	do_action( 'clone_post_unsaved_changes_after_clone', $target_id, $source, $valid, $adapter );
+
+	return $target_id;
 }
 
 /**
