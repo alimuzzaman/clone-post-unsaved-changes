@@ -4,7 +4,7 @@ Tags: duplicate post, duplicate page, clone, copy, draft
 Requires at least: 6.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.13.0
+Stable tag: 1.14.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -33,7 +33,7 @@ It works with supported Gutenberg posts, pages, and public REST-enabled custom p
 * Show or hide the header toolbar and post sidebar buttons from the dialog (the sidebar button starts hidden by default); the **⋮** menu item and Command Palette command always stay available.
 * Copies are always created as **drafts**, so you never overwrite the original.
 * Uses a dedicated authenticated endpoint with capability checks, user-scoped idempotency, and rollback cleanup.
-* Extensible with developer filters for custom meta exclusions, custom database tables, and post-clone hooks.
+* Extensible with developer filters for custom meta exclusions, custom database tables, and hooks before a copy (`clone_post_unsaved_changes_pre_clone`), after it, and when it fails.
 * Fully translatable (proper `wp_set_script_translations` integration).
 
 = How it works =
@@ -97,6 +97,10 @@ Development happens on GitHub. Bug reports, feature requests, and pull requests 
 3. The Save As action in the post sidebar.
 
 == Changelog ==
+
+= 1.14.0 =
+* New: `clone_post_unsaved_changes_pre_clone` filter. Return a `WP_Error` to stop a copy before anything is created; the message is shown to the user.
+* New: `clone_post_unsaved_changes_clone_failed` action fires when a copy is blocked or fails, for logging.
 
 = 1.13.0 =
 * New: a section on Tools > Site Health > Info shows the plugin version, whether the installed Elementor version is supported, WooCommerce and Abilities API availability, whether WP-Cron is disabled, and how many Save As request records are stored. Useful when asking for support.
@@ -173,6 +177,9 @@ Development happens on GitHub. Bug reports, feature requests, and pull requests 
 * Initial release.
 
 == Upgrade Notice ==
+
+= 1.14.0 =
+Adds developer hooks to block a copy and to log failed copies.
 
 = 1.13.0 =
 Adds a plugin section to the Site Health info screen.

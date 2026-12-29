@@ -1781,6 +1781,39 @@ function clone_contract_run( $state ) {
 		);
 	}
 
+	// pre_clone can block a copy before anything is created; clone_failed reports it.
+	if ( function_exists( 'clone_post_unsaved_changes_run_clone_steps' ) ) {
+		$hook_seen  = array();
+		$hook_block = static function () {
+			return new WP_Error( 'contract_blocked', 'Blocked by contract test.', array( 'status' => 403 ) );
+		};
+		$hook_failed = static function ( $error, $source ) use ( &$hook_seen ) {
+			$hook_seen[] = array( $error->get_error_code(), (int) $source->ID );
+		};
+		add_filter( 'clone_post_unsaved_changes_pre_clone', $hook_block );
+		add_action( 'clone_post_unsaved_changes_clone_failed', $hook_failed, 10, 2 );
+		$hook_count = clone_contract_count_posts();
+		$hook_list  = clone_post_unsaved_changes_copy_saved_post( (int) $state['source_id'] );
+		$hook_body               = clone_contract_success_body( $state );
+		$hook_body['request_id'] = wp_generate_uuid4();
+		$hook_rest               = clone_contract_response_info( clone_contract_dispatch( $hook_body, $state['user_id'], $state['nonce'] ) );
+		remove_filter( 'clone_post_unsaved_changes_pre_clone', $hook_block );
+		$hook_retry = clone_contract_response_info( clone_contract_dispatch( $hook_body, $state['user_id'], $state['nonce'] ) );
+		remove_action( 'clone_post_unsaved_changes_clone_failed', $hook_failed, 10 );
+		if ( ! empty( $hook_retry['data']['id'] ) ) {
+			$result['target_ids'][] = (int) $hook_retry['data']['id'];
+		}
+		clone_contract_assert(
+			$result,
+			'pre_clone blocks list and REST copies without creating posts, and clone_failed fires for each',
+			is_wp_error( $hook_list ) && 'contract_blocked' === $hook_list->get_error_code()
+				&& isset( $hook_rest['status'] ) && 403 === (int) $hook_rest['status']
+				&& array( array( 'contract_blocked', (int) $state['source_id'] ), array( 'contract_blocked', (int) $state['source_id'] ) ) === $hook_seen,
+			array( $hook_seen, $hook_rest )
+		);
+		clone_contract_assert( $result, 'a blocked REST request can be retried with the same request ID once unblocked', ! empty( $hook_retry['data']['id'] ) && clone_contract_count_posts() === $hook_count + 1, $hook_retry );
+	}
+
 	// Expired idempotency records are removed without WP-Cron; valid and
 	// legacy records stay.
 	if ( function_exists( 'clone_post_unsaved_changes_sweep_expired_idempotency' ) ) {

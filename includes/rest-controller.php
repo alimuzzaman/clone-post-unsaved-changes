@@ -278,6 +278,45 @@ function clone_post_unsaved_changes_create_draft( WP_REST_Request $request ) {
  * @return int|WP_Error New draft ID.
  */
 function clone_post_unsaved_changes_run_clone( $source, $valid, $adapter ) {
+	/**
+	 * Filters whether a copy may start, after all built-in checks have passed.
+	 *
+	 * Return a WP_Error to stop the copy; its message is shown to the user.
+	 * Applies to Save As and to every "Copy to new draft" action. Nothing has
+	 * been created yet when this runs.
+	 *
+	 * @param null|WP_Error        $block   Null to allow the copy.
+	 * @param WP_Post              $source  Source post object.
+	 * @param array<string, mixed> $valid   Validated request data.
+	 * @param string               $adapter Active adapter ('core', 'woocommerce', 'elementor').
+	 */
+	$block  = apply_filters( 'clone_post_unsaved_changes_pre_clone', null, $source, $valid, $adapter );
+	$result = is_wp_error( $block ) ? $block : clone_post_unsaved_changes_run_clone_steps( $source, $valid, $adapter );
+
+	if ( is_wp_error( $result ) ) {
+		/**
+		 * Fires when a copy was blocked or failed. Any partial draft is already removed.
+		 *
+		 * @param WP_Error             $error   Why the copy did not complete.
+		 * @param WP_Post              $source  Source post object.
+		 * @param array<string, mixed> $valid   Validated request data.
+		 * @param string               $adapter Active adapter ('core', 'woocommerce', 'elementor').
+		 */
+		do_action( 'clone_post_unsaved_changes_clone_failed', $result, $source, $valid, $adapter );
+	}
+
+	return $result;
+}
+
+/**
+ * Run the copy steps: insert the draft, copy extended data, roll back on failure.
+ *
+ * @param WP_Post              $source  Source post.
+ * @param array<string, mixed> $valid   Validated request data.
+ * @param string               $adapter Active adapter ('core', 'woocommerce', 'elementor').
+ * @return int|WP_Error New draft ID.
+ */
+function clone_post_unsaved_changes_run_clone_steps( $source, $valid, $adapter ) {
 	$target_id = 'woocommerce' === $adapter
 		? clone_post_unsaved_changes_insert_woocommerce_draft( $source, $valid )
 		: clone_post_unsaved_changes_insert_draft( $source, $valid );
