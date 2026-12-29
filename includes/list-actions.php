@@ -65,19 +65,20 @@ function clone_post_unsaved_changes_build_copy_title( $title ) {
  * @return true|WP_Error
  */
 function clone_post_unsaved_changes_can_copy_saved_post( $post ) {
-	if ( ! $post instanceof WP_Post ) {
-		return new WP_Error(
-			'clone_post_unsaved_changes_forbidden_source',
-			__( 'You cannot copy this post.', 'clone-post-unsaved-changes' ),
-			array( 'status' => 404 )
-		);
+	// A missing post and a post the user may not copy get the same answer, and
+	// the capability check runs before any site filter sees the post.
+	$allowed = clone_post_unsaved_changes_user_can_copy( $post instanceof WP_Post ? $post->ID : 0 );
+	if ( is_wp_error( $allowed ) ) {
+		return $allowed;
 	}
 
 	/**
 	 * Filters whether the "Copy to new draft" actions are offered for a post.
 	 *
-	 * Return false to hide the row action, bulk action result and admin bar
-	 * link for this post. The editor's Save As button is not affected.
+	 * Return false to hide the row action and admin bar link for this post and
+	 * to refuse the copy. The bulk action stays in the menu, because it is not
+	 * tied to one post, and reports such posts as not copied. The editor's
+	 * Save As button is not affected.
 	 *
 	 * @param bool    $enabled Whether the copy actions are offered. Default true.
 	 * @param WP_Post $post    Candidate source post.
@@ -88,11 +89,6 @@ function clone_post_unsaved_changes_can_copy_saved_post( $post ) {
 			__( 'Copying is turned off for this post.', 'clone-post-unsaved-changes' ),
 			array( 'status' => 403 )
 		);
-	}
-
-	$allowed = clone_post_unsaved_changes_user_can_copy( $post->ID );
-	if ( is_wp_error( $allowed ) ) {
-		return $allowed;
 	}
 
 	// Saved copies do not need the block editor, so post types edited in the
@@ -115,26 +111,31 @@ function clone_post_unsaved_changes_copy_saved_post( $source_id, $title = '' ) {
 	}
 
 	$default_title = clone_post_unsaved_changes_build_copy_title( $source->post_title );
-	$title         = is_string( $title ) && '' !== trim( $title ) ? trim( $title ) : $default_title;
-
-	/**
-	 * Filters the title of a copy made from the post list, admin bar or WP-CLI.
-	 *
-	 * Titles typed into the Save As dialog are not filtered.
-	 *
-	 * @param string  $title  Title for the new draft.
-	 * @param WP_Post $source Source post.
-	 */
-	$title = apply_filters( 'clone_post_unsaved_changes_copy_title', $title, $source );
-	if ( ! is_string( $title ) || '' === trim( $title ) ) {
-		$title = $default_title;
+	if ( is_string( $title ) && '' !== trim( $title ) ) {
+		// A title the caller chose is used as given.
+		$title = trim( $title );
+	} else {
+		/**
+		 * Filters the default title of a copy made from the post list, admin
+		 * bar, Classic Editor Publish box or WP-CLI.
+		 *
+		 * Titles typed into the Save As dialog or passed by the caller, such as
+		 * `--title` in WP-CLI, are not filtered.
+		 *
+		 * @param string  $title  Default title for the new draft.
+		 * @param WP_Post $source Source post.
+		 */
+		$title = apply_filters( 'clone_post_unsaved_changes_copy_title', $default_title, $source );
+		if ( ! is_string( $title ) || '' === trim( $title ) ) {
+			$title = $default_title;
+		}
 	}
 
 	$valid = array(
 		'source_id'  => (int) $source->ID,
 		'request_id' => wp_generate_uuid4(),
 		'copy_title' => $title,
-		'editor'     => 'block',
+		'editor'     => 'product' === $source->post_type ? 'block' : 'saved',
 		'edited'     => array(),
 	);
 
@@ -192,7 +193,7 @@ function clone_post_unsaved_changes_admin_bar_node( $admin_bar ) {
  * @param WP_Post|null $post Post being edited.
  * @return void
  */
-function clone_post_unsaved_changes_submitbox_link( $post ) {
+function clone_post_unsaved_changes_submitbox_link( $post = null ) {
 	if ( ! $post instanceof WP_Post || is_wp_error( clone_post_unsaved_changes_can_copy_saved_post( $post ) ) ) {
 		return;
 	}
@@ -249,7 +250,7 @@ function clone_post_unsaved_changes_row_actions( $actions, $post ) {
 function clone_post_unsaved_changes_list_sendback( $post_type ) {
 	$fallback = add_query_arg( 'post_type', $post_type, admin_url( 'edit.php' ) );
 	$sendback = wp_get_referer();
-	if ( ! $sendback || false === strpos( $sendback, 'edit.php' ) ) {
+	if ( ! $sendback || 'edit.php' !== basename( (string) wp_parse_url( $sendback, PHP_URL_PATH ) ) ) {
 		$sendback = $fallback;
 	}
 
@@ -268,22 +269,67 @@ function clone_post_unsaved_changes_handle_row_copy() {
 	$source = get_post( $source_id );
 	$result = clone_post_unsaved_changes_copy_saved_post( $source_id );
 
-	clone_post_unsaved_changes_store_list_notice(
-		is_wp_error( $result ) ? array() : array( (int) $result ),
-		is_wp_error( $result ) ? array( $result->get_error_message() ) : array()
-	);
+	// Both redirects stay inside wp-admin, which can be on another host than the site.
+	add_filter( 'allowed_redirect_hosts', 'clone_post_unsaved_changes_allow_admin_host' );
 
 	// The admin bar link opens the new draft; the list link returns to the list.
 	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Nonce verified above.
 	$edit_url = ! is_wp_error( $result ) && ! empty( $_GET['open'] ) ? get_edit_post_link( (int) $result, 'raw' ) : '';
 	if ( $edit_url ) {
-		delete_transient( 'clone_post_unsaved_changes_notice_' . get_current_user_id() );
 		wp_safe_redirect( $edit_url );
 		exit;
 	}
 
+	clone_post_unsaved_changes_store_list_notice(
+		is_wp_error( $result ) ? array() : array( (int) $result ),
+		is_wp_error( $result ) ? array( $result->get_error_message() ) : array()
+	);
+
 	wp_safe_redirect( clone_post_unsaved_changes_list_sendback( $source ? $source->post_type : 'post' ) );
 	exit;
+}
+
+/**
+ * Let the copy redirects reach wp-admin when it is served from its own host.
+ *
+ * @param string[] $hosts Hosts `wp_safe_redirect()` accepts.
+ * @return string[]
+ */
+function clone_post_unsaved_changes_allow_admin_host( $hosts ) {
+	$admin_host = wp_parse_url( admin_url(), PHP_URL_HOST );
+	if ( is_array( $hosts ) && is_string( $admin_host ) && '' !== $admin_host && ! in_array( $admin_host, $hosts, true ) ) {
+		$hosts[] = $admin_host;
+	}
+
+	return $hosts;
+}
+
+/**
+ * Tell whether posts of a type can be copied at all, before looking at one post.
+ *
+ * Mirrors the post-type rules of `clone_post_unsaved_changes_validate_source()`
+ * so the bulk action is not offered where every copy would be refused.
+ *
+ * @param WP_Post_Type|null $type Post type object.
+ * @return bool
+ */
+function clone_post_unsaved_changes_post_type_can_be_copied( $type ) {
+	if ( ! $type || in_array( $type->name, array( 'attachment', 'product_variation', 'elementor_library' ), true ) ) {
+		return false;
+	}
+	// Non-public types qualify only when a site lists them through the filter.
+	if ( ! $type->public && ! has_filter( 'clone_post_unsaved_changes_supported_post_types' ) ) {
+		return false;
+	}
+	if ( 'product' === $type->name && ! clone_post_unsaved_changes_woocommerce_is_available() ) {
+		return false;
+	}
+	// Saved copies need neither REST nor the block editor; products keep both rules.
+	if ( 'product' !== $type->name ) {
+		return true;
+	}
+
+	return $type->show_in_rest && ( ! function_exists( 'use_block_editor_for_post_type' ) || use_block_editor_for_post_type( $type->name ) );
 }
 
 /**
@@ -300,7 +346,7 @@ function clone_post_unsaved_changes_register_bulk_action( $screen ) {
 	$cap  = $type && ! empty( $type->cap->create_posts )
 		? $type->cap->create_posts
 		: ( $type ? $type->cap->edit_posts : '' );
-	if ( ! $type || '' === $cap || ! current_user_can( $cap ) ) {
+	if ( ! $type || '' === $cap || ! current_user_can( $cap ) || ! clone_post_unsaved_changes_post_type_can_be_copied( $type ) ) {
 		return;
 	}
 
@@ -349,9 +395,13 @@ function clone_post_unsaved_changes_handle_bulk_copy( $sendback, $action, $post_
 	 * Each copy runs in the same request, so a very large selection can time
 	 * out. Posts over the limit are left alone and reported in the notice.
 	 *
+	 * A value that is not a whole number of 1 or more is ignored and the
+	 * default applies.
+	 *
 	 * @param int $limit Maximum posts copied per bulk action. Default 50.
 	 */
-	$limit   = max( 1, absint( apply_filters( 'clone_post_unsaved_changes_bulk_copy_limit', 50 ) ) );
+	$limit   = apply_filters( 'clone_post_unsaved_changes_bulk_copy_limit', 50 );
+	$limit   = is_numeric( $limit ) && (int) $limit >= 1 ? (int) $limit : 50;
 	$skipped = max( 0, count( $post_ids ) - $limit );
 	foreach ( array_slice( $post_ids, 0, $limit ) as $post_id ) {
 		$result = clone_post_unsaved_changes_copy_saved_post( $post_id );
@@ -447,7 +497,7 @@ function clone_post_unsaved_changes_render_list_notice() {
 			esc_html(
 				sprintf(
 					/* translators: 1: number of posts not copied, 2: maximum posts per bulk copy. */
-					_n( '%1$d post was not copied: one bulk action copies at most %2$d posts. Select it again to copy it.', '%1$d posts were not copied: one bulk action copies at most %2$d posts. Select them again to copy them.', $skipped, 'clone-post-unsaved-changes' ),
+					_n( '%1$d post was not copied: the limit for one bulk action is %2$d. Select it again to copy it.', '%1$d posts were not copied: the limit for one bulk action is %2$d. Select them again to copy them.', $skipped, 'clone-post-unsaved-changes' ),
 					$skipped,
 					isset( $notice['limit'] ) ? absint( $notice['limit'] ) : 0
 				)

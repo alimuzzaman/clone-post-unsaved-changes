@@ -1690,19 +1690,21 @@ function clone_contract_run( $state ) {
 		};
 		add_filter( 'clone_post_unsaved_changes_copy_title', $title_filter, 10, 2 );
 		$title_filtered_id = clone_post_unsaved_changes_copy_saved_post( (int) $state['source_id'] );
+		$title_kept_id     = clone_post_unsaved_changes_copy_saved_post( (int) $state['source_id'], 'Contract kept title' );
 		remove_filter( 'clone_post_unsaved_changes_copy_title', $title_filter, 10 );
 		add_filter( 'clone_post_unsaved_changes_copy_title', '__return_empty_string' );
 		$title_fallback_id = clone_post_unsaved_changes_copy_saved_post( (int) $state['source_id'] );
 		remove_filter( 'clone_post_unsaved_changes_copy_title', '__return_empty_string' );
-		foreach ( array( $title_explicit_id, $title_filtered_id, $title_fallback_id ) as $title_id ) {
+		foreach ( array( $title_explicit_id, $title_filtered_id, $title_kept_id, $title_fallback_id ) as $title_id ) {
 			if ( is_int( $title_id ) ) {
 				$result['target_ids'][] = $title_id;
 			}
 		}
 		clone_contract_assert(
 			$result,
-			'copy title: explicit title is used, the filter can replace it, an empty filter result falls back',
+			'copy title: explicit title is used and not filtered, the filter replaces the default, an empty filter result falls back',
 			is_int( $title_explicit_id ) && 'Contract custom title' === get_post( $title_explicit_id )->post_title
+				&& is_int( $title_kept_id ) && 'Contract kept title' === get_post( $title_kept_id )->post_title
 				&& is_int( $title_filtered_id ) && 'Filtered: ' . (int) $state['source_id'] === get_post( $title_filtered_id )->post_title
 				&& is_int( $title_fallback_id ) && clone_post_unsaved_changes_build_copy_title( get_post( (int) $state['source_id'] )->post_title ) === get_post( $title_fallback_id )->post_title,
 			array( $title_explicit_id, $title_filtered_id, $title_fallback_id )
@@ -1730,6 +1732,39 @@ function clone_contract_run( $state ) {
 		);
 	}
 
+	// A Classic Editor post type that is not REST-enabled, the default for
+	// custom post types, can be copied too.
+	if ( function_exists( 'clone_post_unsaved_changes_copy_saved_post' ) ) {
+		register_post_type(
+			'clone_contract_plain',
+			array(
+				'public'       => true,
+				'show_in_rest' => false,
+				'supports'     => array( 'title', 'editor' ),
+			)
+		);
+		$plain_source_id = wp_insert_post(
+			array(
+				'post_type'    => 'clone_contract_plain',
+				'post_status'  => 'publish',
+				'post_title'   => 'Contract plain source',
+				'post_content' => 'Plain content.',
+			)
+		);
+		$plain_target_id = clone_post_unsaved_changes_copy_saved_post( (int) $plain_source_id );
+		clone_contract_assert(
+			$result,
+			'saved copy works for a post type without REST support',
+			is_int( $plain_target_id ) && 'draft' === get_post_status( $plain_target_id ) && 'clone_contract_plain' === get_post_type( $plain_target_id ) && 'Plain content.' === get_post_field( 'post_content', $plain_target_id, 'raw' ),
+			is_wp_error( $plain_target_id ) ? $plain_target_id->get_error_code() : $plain_target_id
+		);
+		if ( is_int( $plain_target_id ) ) {
+			wp_delete_post( $plain_target_id, true );
+		}
+		wp_delete_post( (int) $plain_source_id, true );
+		unregister_post_type( 'clone_contract_plain' );
+	}
+
 	// Expired idempotency records are removed without WP-Cron; valid and
 	// legacy records stay.
 	if ( function_exists( 'clone_post_unsaved_changes_sweep_expired_idempotency' ) ) {
@@ -1739,7 +1774,19 @@ function clone_contract_run( $state ) {
 		add_option( $sweep_expired, array( 'hash' => 'x', 'target_id' => 1, 'expires_at' => time() - 10 ), '', false );
 		add_option( $sweep_valid, array( 'hash' => 'x', 'target_id' => 1, 'expires_at' => time() + HOUR_IN_SECONDS ), '', false );
 		add_option( $sweep_legacy, array( 'hash' => 'x', 'target_id' => 1 ), '', false );
+		// A reservation whose copy may still be running, and one long abandoned.
+		$sweep_running   = 'clone_post_unsaved_changes_' . md5( 'contract-running-' . wp_generate_uuid4() );
+		$sweep_abandoned = 'clone_post_unsaved_changes_' . md5( 'contract-abandoned-' . wp_generate_uuid4() );
+		add_option( $sweep_running, array( 'hash' => 'x', 'target_id' => 0, 'expires_at' => time() - 10 ), '', false );
+		add_option( $sweep_abandoned, array( 'hash' => 'x', 'target_id' => 0, 'expires_at' => time() - 2 * HOUR_IN_SECONDS ), '', false );
 		$sweep_removed = clone_post_unsaved_changes_sweep_expired_idempotency( 100000 );
+		clone_contract_assert(
+			$result,
+			'sweep keeps a recently expired unfinished reservation and removes an abandoned one',
+			is_array( get_option( $sweep_running, false ) ) && false === get_option( $sweep_abandoned, false ),
+			$sweep_removed
+		);
+		delete_option( $sweep_running );
 		clone_contract_assert(
 			$result,
 			'sweep removes expired idempotency records and keeps valid and legacy ones',
