@@ -47,6 +47,12 @@ function clone_post_unsaved_changes_cli_copy( $args, $assoc_args ) {
 	if ( ! get_current_user_id() ) {
 		WP_CLI::error( 'Pass --user=<id|login|email>: the new drafts are created as that user.' );
 	}
+	foreach ( $args as $arg ) {
+		// "42abc" would otherwise be read as post 42.
+		if ( 1 !== preg_match( '/^[1-9][0-9]*$/', (string) $arg ) ) {
+			WP_CLI::error( sprintf( '"%s" is not a post ID. Nothing was copied.', $arg ) );
+		}
+	}
 
 	$porcelain = ! empty( $assoc_args['porcelain'] );
 	$outcome   = clone_post_unsaved_changes_copy_saved_posts( $args );

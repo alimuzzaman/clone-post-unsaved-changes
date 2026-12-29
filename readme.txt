@@ -108,13 +108,15 @@ Development happens on GitHub. Bug reports, feature requests, and pull requests 
 
 = 1.3.1 =
 * Improvement: expired Save As request records are now also cleaned up after each successful copy, so they no longer pile up in the options table on sites where WP-Cron is disabled.
+* Fix: a Save As request that runs longer than five minutes keeps its result, so retrying it returns the same draft instead of creating a second one.
 
 = 1.3.0 =
 * New: WP-CLI command `wp clone-post-unsaved-changes copy <id>... --user=<user>` copies one or more saved posts into new drafts. Add `--porcelain` to print only the new draft IDs.
 
 = 1.2.1 =
 * New: "Copy to new draft" link in the admin bar when viewing a post, page or custom post type entry. It copies the saved post and opens the new draft.
-* New: `clone_post_unsaved_changes_enable_copy_actions` filter to hide the list and admin bar copy actions for some or all posts.
+* New: `clone_post_unsaved_changes_enable_copy_actions` filter to hide the row and admin bar copy links for some or all posts. Such posts are also refused by the bulk action.
+* Fix: the "Copy to new drafts" bulk action is no longer offered on list screens of post types that cannot be copied.
 
 = 1.2.0 =
 * New: "Copy to new draft" link under each post on the Posts, Pages and custom post type list screens.
