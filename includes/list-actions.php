@@ -19,6 +19,7 @@ add_action( 'admin_action_clone_post_unsaved_changes_copy', 'clone_post_unsaved_
 add_action( 'current_screen', 'clone_post_unsaved_changes_register_bulk_action' );
 add_action( 'admin_notices', 'clone_post_unsaved_changes_render_list_notice' );
 add_action( 'admin_bar_menu', 'clone_post_unsaved_changes_admin_bar_node', 81 );
+add_action( 'post_submitbox_misc_actions', 'clone_post_unsaved_changes_submitbox_link' );
 
 /**
  * Build the default title for a copy, without stacking "(Copy)" suffixes.
@@ -163,6 +164,27 @@ function clone_post_unsaved_changes_admin_bar_node( $admin_bar ) {
 			'title' => esc_html__( 'Copy to new draft', 'clone-post-unsaved-changes' ),
 			'href'  => clone_post_unsaved_changes_copy_url( $post->ID, true ),
 		)
+	);
+}
+
+/**
+ * Add a "Copy to new draft" link to the Publish box of the Classic Editor.
+ *
+ * The link copies the last saved version of the post and opens the new draft.
+ *
+ * @param WP_Post|null $post Post being edited.
+ * @return void
+ */
+function clone_post_unsaved_changes_submitbox_link( $post ) {
+	if ( ! $post instanceof WP_Post || is_wp_error( clone_post_unsaved_changes_can_copy_saved_post( $post ) ) ) {
+		return;
+	}
+
+	printf(
+		'<div class="misc-pub-section clone-post-unsaved-changes-copy"><a href="%1$s">%2$s</a><br /><span class="description">%3$s</span></div>',
+		esc_url( clone_post_unsaved_changes_copy_url( $post->ID, true ) ),
+		esc_html__( 'Copy to new draft', 'clone-post-unsaved-changes' ),
+		esc_html__( 'Copies the last saved version. Unsaved changes are not included.', 'clone-post-unsaved-changes' )
 	);
 }
 

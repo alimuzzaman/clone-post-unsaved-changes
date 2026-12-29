@@ -2,14 +2,14 @@
 # This file is distributed under the GPLv2 or later.
 msgid ""
 msgstr ""
-"Project-Id-Version: Clone Post with Unsaved Changes to a Draft 1.6.0\n"
+"Project-Id-Version: Clone Post with Unsaved Changes to a Draft 1.7.0\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/clone-post-unsaved-changes\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-29T09:33:15+00:00\n"
+"POT-Creation-Date: 2026-12-29T09:37:22+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.13.0-alpha-16cc7a8\n"
 "X-Domain: clone-post-unsaved-changes\n"
@@ -148,74 +148,79 @@ msgstr ""
 msgid "A custom-table row could not be copied."
 msgstr ""
 
-#: includes/list-actions.php:35
+#: includes/list-actions.php:36
 #: build/index.js:8
 msgid "(Copy)"
 msgstr ""
 
-#: includes/list-actions.php:38
+#: includes/list-actions.php:39
 #: build/index.js:8
 msgid "Copy"
 msgstr ""
 
 #. translators: %d: copy sequence number, starting at 2.
-#: includes/list-actions.php:46
+#: includes/list-actions.php:47
 #: build/index.js:10
 #, php-format,js-format
 msgid "(Copy %d)"
 msgstr ""
 
 #. translators: 1: original post title, 2: copy sequence number starting at 2.
-#: includes/list-actions.php:49
+#: includes/list-actions.php:50
 #: build/index.js:9
 #, php-format,js-format
 msgid "%1$s (Copy %2$d)"
 msgstr ""
 
 #. translators: %s: the original post title.
-#: includes/list-actions.php:53
+#: includes/list-actions.php:54
 #: build/index.js:11
 #, php-format,js-format
 msgid "%s (Copy)"
 msgstr ""
 
-#: includes/list-actions.php:70
+#: includes/list-actions.php:71
 #: includes/rest-controller.php:108
 #: includes/rest-controller.php:117
 msgid "You cannot copy this post."
 msgstr ""
 
-#: includes/list-actions.php:87
+#: includes/list-actions.php:88
 msgid "Copying is turned off for this post."
 msgstr ""
 
-#: includes/list-actions.php:163
-#: includes/list-actions.php:188
+#: includes/list-actions.php:164
+#: includes/list-actions.php:186
+#: includes/list-actions.php:210
 msgid "Copy to new draft"
 msgstr ""
 
-#. translators: %s: post title.
 #: includes/list-actions.php:187
+msgid "Copies the last saved version. Unsaved changes are not included."
+msgstr ""
+
+#. translators: %s: post title.
+#: includes/list-actions.php:209
 #, php-format
 msgid "Copy &#8220;%s&#8221; to a new draft"
 msgstr ""
 
-#: includes/list-actions.php:274
+#: includes/list-actions.php:296
 msgid "Copy to new drafts"
 msgstr ""
 
 #. translators: %s: title of the new draft.
-#: includes/list-actions.php:353
+#: includes/list-actions.php:375
 #, php-format
 msgid "Draft created: %s."
 msgstr ""
 
-#: includes/list-actions.php:355
+#: includes/list-actions.php:377
 msgid "Edit draft"
 msgstr ""
 
 #. translators: %d: number of drafts created.
-#: includes/list-actions.php:361
+#: includes/list-actions.php:383
 #, php-format
 msgid "%d draft created."
 msgid_plural "%d drafts created."
@@ -223,7 +228,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of posts that were not copied.
-#: includes/list-actions.php:369
+#: includes/list-actions.php:391
 #, php-format
 msgid "%d post could not be copied."
 msgid_plural "%d posts could not be copied."

@@ -4,7 +4,7 @@ Tags: duplicate post, duplicate page, clone, copy, draft
 Requires at least: 6.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.6.0
+Stable tag: 1.7.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -73,7 +73,7 @@ Yes. On the Posts, Pages or a custom post type list screen, hover a post and cli
 
 = Does it work with the Classic Editor? =
 
-Partly. **Copy to new draft** (post list, admin bar and WP-CLI) copies saved posts of post types that use the Classic Editor. The **Save As** button, which also keeps unsaved changes, needs the block editor.
+Partly. **Copy to new draft** (post list, admin bar, WP-CLI and a link in the Classic Editor's Publish box) copies saved posts of post types that use the Classic Editor. The **Save As** button, which also keeps unsaved changes, needs the block editor.
 
 = Can I copy posts with WP-CLI? =
 
@@ -96,6 +96,9 @@ Development happens on GitHub. Bug reports, feature requests, and pull requests 
 3. The Save As action in the post sidebar.
 
 == Changelog ==
+
+= 1.7.0 =
+* New: "Copy to new draft" link in the Publish box of the Classic Editor. It copies the last saved version of the post and opens the new draft.
 
 = 1.6.0 =
 * New: "Copy to new draft" (post list, bulk action, admin bar and WP-CLI) now also copies posts of post types that use the Classic Editor. Save As in the editor still needs the block editor.
@@ -149,6 +152,9 @@ Development happens on GitHub. Bug reports, feature requests, and pull requests 
 * Initial release.
 
 == Upgrade Notice ==
+
+= 1.7.0 =
+Adds a Copy to new draft link to the Classic Editor Publish box.
 
 = 1.6.0 =
 Copy to new draft now works for post types that use the Classic Editor.
