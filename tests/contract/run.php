@@ -1836,6 +1836,32 @@ function clone_contract_run( $state ) {
 			array( $hook_seen, $hook_rest )
 		);
 		clone_contract_assert( $result, 'a blocked REST request can be retried with the same request ID once unblocked', ! empty( $hook_retry['data']['id'] ) && clone_contract_count_posts() === $hook_count + 1, $hook_retry );
+
+		// Returning false blocks too, and a failure listener that throws does
+		// not change the error or lock the request record.
+		$hook_throw = static function () {
+			throw new RuntimeException( 'Listener failed.' );
+		};
+		add_filter( 'clone_post_unsaved_changes_pre_clone', '__return_false' );
+		add_action( 'clone_post_unsaved_changes_clone_failed', $hook_throw );
+		$hook_count              = clone_contract_count_posts();
+		$hook_false              = clone_post_unsaved_changes_copy_saved_post( (int) $state['source_id'] );
+		$hook_body['request_id'] = wp_generate_uuid4();
+		$hook_false_rest         = clone_contract_response_info( clone_contract_dispatch( $hook_body, $state['user_id'], $state['nonce'] ) );
+		remove_filter( 'clone_post_unsaved_changes_pre_clone', '__return_false' );
+		remove_action( 'clone_post_unsaved_changes_clone_failed', $hook_throw );
+		$hook_false_retry = clone_contract_response_info( clone_contract_dispatch( $hook_body, $state['user_id'], $state['nonce'] ) );
+		if ( ! empty( $hook_false_retry['data']['id'] ) ) {
+			$result['target_ids'][] = (int) $hook_false_retry['data']['id'];
+		}
+		clone_contract_assert(
+			$result,
+			'pre_clone returning false blocks the copy, and a throwing clone_failed listener leaves the error and the retry intact',
+			is_wp_error( $hook_false ) && 'clone_post_unsaved_changes_copy_blocked' === $hook_false->get_error_code()
+				&& isset( $hook_false_rest['status'] ) && 403 === (int) $hook_false_rest['status']
+				&& ! empty( $hook_false_retry['data']['id'] ) && clone_contract_count_posts() === $hook_count + 1,
+			array( is_wp_error( $hook_false ) ? $hook_false->get_error_code() : $hook_false, $hook_false_rest, $hook_false_retry )
+		);
 	}
 
 	// A title filter that adds a prefix adds it once per copy.
