@@ -95,6 +95,7 @@ Development happens on GitHub. Bug reports, feature requests, and pull requests 
 
 = 1.3.1 =
 * Improvement: expired Save As request records are now also cleaned up after each successful copy, so they no longer pile up in the options table on sites where WP-Cron is disabled.
+* Fix: a Save As request that runs longer than five minutes keeps its result, so retrying it returns the same draft instead of creating a second one.
 
 = 1.3.0 =
 * New: WP-CLI command `wp clone-post-unsaved-changes copy <id>... --user=<user>` copies one or more saved posts into new drafts. Add `--porcelain` to print only the new draft IDs.

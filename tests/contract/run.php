@@ -1614,7 +1614,19 @@ function clone_contract_run( $state ) {
 		add_option( $sweep_expired, array( 'hash' => 'x', 'target_id' => 1, 'expires_at' => time() - 10 ), '', false );
 		add_option( $sweep_valid, array( 'hash' => 'x', 'target_id' => 1, 'expires_at' => time() + HOUR_IN_SECONDS ), '', false );
 		add_option( $sweep_legacy, array( 'hash' => 'x', 'target_id' => 1 ), '', false );
+		// A reservation whose copy may still be running, and one long abandoned.
+		$sweep_running   = 'clone_post_unsaved_changes_' . md5( 'contract-running-' . wp_generate_uuid4() );
+		$sweep_abandoned = 'clone_post_unsaved_changes_' . md5( 'contract-abandoned-' . wp_generate_uuid4() );
+		add_option( $sweep_running, array( 'hash' => 'x', 'target_id' => 0, 'expires_at' => time() - 10 ), '', false );
+		add_option( $sweep_abandoned, array( 'hash' => 'x', 'target_id' => 0, 'expires_at' => time() - 2 * HOUR_IN_SECONDS ), '', false );
 		$sweep_removed = clone_post_unsaved_changes_sweep_expired_idempotency( 100000 );
+		clone_contract_assert(
+			$result,
+			'sweep keeps a recently expired unfinished reservation and removes an abandoned one',
+			is_array( get_option( $sweep_running, false ) ) && false === get_option( $sweep_abandoned, false ),
+			$sweep_removed
+		);
+		delete_option( $sweep_running );
 		clone_contract_assert(
 			$result,
 			'sweep removes expired idempotency records and keeps valid and legacy ones',

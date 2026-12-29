@@ -239,17 +239,20 @@ function clone_post_unsaved_changes_create_draft( WP_REST_Request $request ) {
 		return $target_id;
 	}
 
-	update_option(
-		$option,
-		array(
-			'hash'       => $hash,
-			'target_id'  => $target_id,
-			'editor'     => $valid['editor'],
-			'adapter'    => $adapter,
-			'expires_at' => $expires_at,
-		),
-		false
+	$record = array(
+		'hash'       => $hash,
+		'target_id'  => $target_id,
+		'editor'     => $valid['editor'],
+		'adapter'    => $adapter,
+		'expires_at' => $expires_at,
 	);
+	if ( ! update_option( $option, $record, false ) ) {
+		// The reservation row is gone: the copy outlived its reservation and
+		// another process cleaned it up. Store the result again so a retry of
+		// this request finds the draft instead of creating a second one.
+		wp_cache_delete( $option, 'options' );
+		add_option( $option, $record, '', false );
+	}
 
 	// Each record also has its own cron event; this covers sites where WP-Cron
 	// is disabled or an event was lost.
@@ -341,7 +344,7 @@ function clone_post_unsaved_changes_release_idempotency( $option ) {
  *
  * @param string $option          Option name.
  * @param mixed  $expected_record Observed expired value.
- * @return void
+ * @return bool Whether the record was removed by this call.
  */
 function clone_post_unsaved_changes_delete_expired_idempotency_option( $option, $expected_record ) {
 	global $wpdb;
@@ -356,16 +359,21 @@ function clone_post_unsaved_changes_delete_expired_idempotency_option( $option, 
 			),
 			array( '%s', '%s' )
 		);
-		if ( $deleted && function_exists( 'wp_cache_delete' ) ) {
+		if ( ! $deleted ) {
+			// Another request replaced the record first; its cleanup event must stay.
+			return false;
+		}
+		if ( function_exists( 'wp_cache_delete' ) ) {
 			wp_cache_delete( $option, 'options' );
 		}
-		if ( function_exists( 'wp_clear_scheduled_hook' ) ) {
+		if ( function_exists( 'wp_next_scheduled' ) && wp_next_scheduled( 'clone_post_unsaved_changes_expire_idempotency', array( $option ) ) ) {
 			wp_clear_scheduled_hook( 'clone_post_unsaved_changes_expire_idempotency', array( $option ) );
 		}
-		return;
+		return true;
 	}
 
 	clone_post_unsaved_changes_release_idempotency( $option );
+	return true;
 }
 
 /**
@@ -402,7 +410,9 @@ function clone_post_unsaved_changes_expire_idempotency_option( $option ) {
  *
  * Looks at the oldest records first and removes those past their retention
  * time. Records that are still valid, and legacy records without an expiry,
- * are left alone.
+ * are left alone and never read, so they cannot hold the sweep up. A
+ * reservation whose copy has not finished is kept for an extra hour past its
+ * expiry, because that copy may still be running in another request.
  *
  * @param int $limit Maximum number of records to inspect.
  * @return int Number of expired records removed.
@@ -410,28 +420,35 @@ function clone_post_unsaved_changes_expire_idempotency_option( $option ) {
 function clone_post_unsaved_changes_sweep_expired_idempotency( $limit = 200 ) {
 	global $wpdb;
 
-	if ( ! isset( $wpdb->options ) || ! method_exists( $wpdb, 'get_col' ) ) {
+	if ( ! isset( $wpdb->options ) || ! method_exists( $wpdb, 'get_results' ) ) {
 		return 0;
 	}
 
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Prefix scan of plugin-owned idempotency options; no core API lists options by prefix.
-	$names = $wpdb->get_col(
+	$rows = $wpdb->get_results(
 		$wpdb->prepare(
-			"SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s ORDER BY option_id ASC LIMIT %d",
+			"SELECT option_name, option_value FROM {$wpdb->options} WHERE option_name LIKE %s AND CHAR_LENGTH( option_name ) = %d AND option_value LIKE %s ORDER BY option_id ASC LIMIT %d",
 			$wpdb->esc_like( 'clone_post_unsaved_changes_' ) . '%',
+			strlen( 'clone_post_unsaved_changes_' ) + 32,
+			'%' . $wpdb->esc_like( '"expires_at"' ) . '%',
 			max( 1, absint( $limit ) )
 		)
 	);
 
 	$removed = 0;
-	foreach ( (array) $names as $name ) {
+	foreach ( (array) $rows as $row ) {
 		// Idempotency records are named by an md5 hash; skip anything else.
-		if ( ! is_string( $name ) || 1 !== preg_match( '/^clone_post_unsaved_changes_[a-f0-9]{32}$/', $name ) ) {
+		if ( ! isset( $row->option_name, $row->option_value ) || 1 !== preg_match( '/^clone_post_unsaved_changes_[a-f0-9]{32}$/', $row->option_name ) ) {
 			continue;
 		}
-		$record = get_option( $name, false );
-		if ( clone_post_unsaved_changes_idempotency_is_expired( $record ) ) {
-			clone_post_unsaved_changes_delete_expired_idempotency_option( $name, $record );
+		$record = maybe_unserialize( $row->option_value );
+		if ( ! clone_post_unsaved_changes_idempotency_is_expired( $record ) ) {
+			continue;
+		}
+		if ( empty( $record['target_id'] ) && time() < (int) $record['expires_at'] + HOUR_IN_SECONDS ) {
+			continue;
+		}
+		if ( clone_post_unsaved_changes_delete_expired_idempotency_option( $row->option_name, $record ) ) {
 			++$removed;
 		}
 	}
