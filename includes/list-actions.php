@@ -171,7 +171,7 @@ function clone_post_unsaved_changes_admin_bar_node( $admin_bar ) {
  * @param WP_Post|null $post Post being edited.
  * @return void
  */
-function clone_post_unsaved_changes_submitbox_link( $post ) {
+function clone_post_unsaved_changes_submitbox_link( $post = null ) {
 	if ( ! $post instanceof WP_Post || is_wp_error( clone_post_unsaved_changes_can_copy_saved_post( $post ) ) ) {
 		return;
 	}
