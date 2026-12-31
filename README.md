@@ -85,7 +85,7 @@ uninstall.php                   Cleans up idempotency options and scheduled cron
 includes/
   rest-controller.php           Authenticated POST /clone-post-unsaved-changes/v1/drafts endpoint,
                                 idempotency, saved/overlay meta engine, Elementor & Woo adapters.
-  list-actions.php              "Copy to new draft" row action and "Copy to new drafts" bulk action on post list screens.
+  list-actions.php              "Copy to new draft" row, bulk and admin bar actions for saved posts.
   custom-tables.php             Meta Box, ACF custom-table, TEC v6+, and declarative $wpdb table cloning + rollback.
 tests/
   unit/                         Offline JS (`node:test`) and PHP CLI unit suites.

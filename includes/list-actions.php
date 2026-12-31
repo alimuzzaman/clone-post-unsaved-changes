@@ -1,6 +1,7 @@
 <?php
 /**
- * "Copy to new draft" row and bulk actions for the post list screens.
+ * "Copy to new draft" actions outside the block editor: row and bulk actions
+ * on the post list screens, and an admin bar link.
  *
  * These actions copy the saved post through the same server path as the
  * editor's Save As button, with no unsaved overlay.
@@ -17,6 +18,7 @@ add_filter( 'page_row_actions', 'clone_post_unsaved_changes_row_actions', 10, 2 
 add_action( 'admin_action_clone_post_unsaved_changes_copy', 'clone_post_unsaved_changes_handle_row_copy' );
 add_action( 'current_screen', 'clone_post_unsaved_changes_register_bulk_action' );
 add_action( 'admin_notices', 'clone_post_unsaved_changes_render_list_notice' );
+add_action( 'admin_bar_menu', 'clone_post_unsaved_changes_admin_bar_node', 81 );
 
 /**
  * Build the default title for a copy, without stacking "(Copy)" suffixes.
@@ -61,17 +63,30 @@ function clone_post_unsaved_changes_build_copy_title( $title ) {
  * @return true|WP_Error
  */
 function clone_post_unsaved_changes_can_copy_saved_post( $post ) {
-	if ( ! $post instanceof WP_Post ) {
-		return new WP_Error(
-			'clone_post_unsaved_changes_forbidden_source',
-			__( 'You cannot copy this post.', 'clone-post-unsaved-changes' ),
-			array( 'status' => 404 )
-		);
-	}
-
-	$allowed = clone_post_unsaved_changes_user_can_copy( $post->ID );
+	// A missing post and a post the user may not copy get the same answer, and
+	// the capability check runs before any site filter sees the post.
+	$allowed = clone_post_unsaved_changes_user_can_copy( $post instanceof WP_Post ? $post->ID : 0 );
 	if ( is_wp_error( $allowed ) ) {
 		return $allowed;
+	}
+
+	/**
+	 * Filters whether the "Copy to new draft" actions are offered for a post.
+	 *
+	 * Return false to hide the row action and admin bar link for this post and
+	 * to refuse the copy. The bulk action stays in the menu, because it is not
+	 * tied to one post, and reports such posts as not copied. The editor's
+	 * Save As button is not affected.
+	 *
+	 * @param bool    $enabled Whether the copy actions are offered. Default true.
+	 * @param WP_Post $post    Candidate source post.
+	 */
+	if ( ! apply_filters( 'clone_post_unsaved_changes_enable_copy_actions', true, $post ) ) {
+		return new WP_Error(
+			'clone_post_unsaved_changes_copy_actions_disabled',
+			__( 'Copying is turned off for this post.', 'clone-post-unsaved-changes' ),
+			array( 'status' => 403 )
+		);
 	}
 
 	return clone_post_unsaved_changes_validate_source( $post, get_post_type_object( $post->post_type ), 'block' );
@@ -102,6 +117,49 @@ function clone_post_unsaved_changes_copy_saved_post( $source_id ) {
 }
 
 /**
+ * Build the nonce-protected URL that copies a saved post.
+ *
+ * @param int  $post_id Source post ID.
+ * @param bool $open    Open the new draft in its editor instead of returning to the list.
+ * @return string Unescaped URL.
+ */
+function clone_post_unsaved_changes_copy_url( $post_id, $open = false ) {
+	$args = array(
+		'action' => 'clone_post_unsaved_changes_copy',
+		'post'   => absint( $post_id ),
+	);
+	if ( $open ) {
+		$args['open'] = 1;
+	}
+
+	return wp_nonce_url( add_query_arg( $args, admin_url( 'admin.php' ) ), 'clone_post_unsaved_changes_copy_' . absint( $post_id ) );
+}
+
+/**
+ * Add a "Copy to new draft" link to the admin bar.
+ *
+ * Shown when viewing a single post on the front end. Clicking it copies the
+ * saved post and opens the new draft in the editor.
+ *
+ * @param WP_Admin_Bar $admin_bar Admin bar instance.
+ * @return void
+ */
+function clone_post_unsaved_changes_admin_bar_node( $admin_bar ) {
+	$post = ! is_admin() && is_singular() ? get_queried_object() : null;
+	if ( ! $post instanceof WP_Post || is_wp_error( clone_post_unsaved_changes_can_copy_saved_post( $post ) ) ) {
+		return;
+	}
+
+	$admin_bar->add_node(
+		array(
+			'id'    => 'clone-post-unsaved-changes-copy',
+			'title' => esc_html__( 'Copy to new draft', 'clone-post-unsaved-changes' ),
+			'href'  => clone_post_unsaved_changes_copy_url( $post->ID, true ),
+		)
+	);
+}
+
+/**
  * Add the "Copy to new draft" link to a post row.
  *
  * @param array<string, string> $actions Row action links.
@@ -113,16 +171,7 @@ function clone_post_unsaved_changes_row_actions( $actions, $post ) {
 		return $actions;
 	}
 
-	$url = wp_nonce_url(
-		add_query_arg(
-			array(
-				'action' => 'clone_post_unsaved_changes_copy',
-				'post'   => $post->ID,
-			),
-			admin_url( 'admin.php' )
-		),
-		'clone_post_unsaved_changes_copy_' . $post->ID
-	);
+	$url = clone_post_unsaved_changes_copy_url( $post->ID );
 
 	$actions['clone_post_unsaved_changes_copy'] = sprintf(
 		'<a href="%1$s" aria-label="%2$s">%3$s</a>',
@@ -144,7 +193,7 @@ function clone_post_unsaved_changes_row_actions( $actions, $post ) {
 function clone_post_unsaved_changes_list_sendback( $post_type ) {
 	$fallback = add_query_arg( 'post_type', $post_type, admin_url( 'edit.php' ) );
 	$sendback = wp_get_referer();
-	if ( ! $sendback || false === strpos( $sendback, 'edit.php' ) ) {
+	if ( ! $sendback || 'edit.php' !== basename( (string) wp_parse_url( $sendback, PHP_URL_PATH ) ) ) {
 		$sendback = $fallback;
 	}
 
@@ -163,6 +212,17 @@ function clone_post_unsaved_changes_handle_row_copy() {
 	$source = get_post( $source_id );
 	$result = clone_post_unsaved_changes_copy_saved_post( $source_id );
 
+	// Both redirects stay inside wp-admin, which can be on another host than the site.
+	add_filter( 'allowed_redirect_hosts', 'clone_post_unsaved_changes_allow_admin_host' );
+
+	// The admin bar link opens the new draft; the list link returns to the list.
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Nonce verified above.
+	$edit_url = ! is_wp_error( $result ) && ! empty( $_GET['open'] ) ? get_edit_post_link( (int) $result, 'raw' ) : '';
+	if ( $edit_url ) {
+		wp_safe_redirect( $edit_url );
+		exit;
+	}
+
 	clone_post_unsaved_changes_store_list_notice(
 		is_wp_error( $result ) ? array() : array( (int) $result ),
 		is_wp_error( $result ) ? array( $result->get_error_message() ) : array()
@@ -170,6 +230,48 @@ function clone_post_unsaved_changes_handle_row_copy() {
 
 	wp_safe_redirect( clone_post_unsaved_changes_list_sendback( $source ? $source->post_type : 'post' ) );
 	exit;
+}
+
+/**
+ * Let the copy redirects reach wp-admin when it is served from its own host.
+ *
+ * @param string[] $hosts Hosts `wp_safe_redirect()` accepts.
+ * @return string[]
+ */
+function clone_post_unsaved_changes_allow_admin_host( $hosts ) {
+	$admin_host = wp_parse_url( admin_url(), PHP_URL_HOST );
+	if ( is_array( $hosts ) && is_string( $admin_host ) && '' !== $admin_host && ! in_array( $admin_host, $hosts, true ) ) {
+		$hosts[] = $admin_host;
+	}
+
+	return $hosts;
+}
+
+/**
+ * Tell whether posts of a type can be copied at all, before looking at one post.
+ *
+ * Mirrors the post-type rules of `clone_post_unsaved_changes_validate_source()`
+ * so the bulk action is not offered where every copy would be refused.
+ *
+ * @param WP_Post_Type|null $type Post type object.
+ * @return bool
+ */
+function clone_post_unsaved_changes_post_type_can_be_copied( $type ) {
+	if ( ! $type || in_array( $type->name, array( 'attachment', 'product_variation', 'elementor_library' ), true ) ) {
+		return false;
+	}
+	// Non-public types qualify only when a site lists them through the filter.
+	if ( ! $type->public && ! has_filter( 'clone_post_unsaved_changes_supported_post_types' ) ) {
+		return false;
+	}
+	if ( 'product' === $type->name && ! clone_post_unsaved_changes_woocommerce_is_available() ) {
+		return false;
+	}
+	if ( ! $type->show_in_rest ) {
+		return false;
+	}
+
+	return ! function_exists( 'use_block_editor_for_post_type' ) || use_block_editor_for_post_type( $type->name );
 }
 
 /**
@@ -186,7 +288,7 @@ function clone_post_unsaved_changes_register_bulk_action( $screen ) {
 	$cap  = $type && ! empty( $type->cap->create_posts )
 		? $type->cap->create_posts
 		: ( $type ? $type->cap->edit_posts : '' );
-	if ( ! $type || '' === $cap || ! current_user_can( $cap ) ) {
+	if ( ! $type || '' === $cap || ! current_user_can( $cap ) || ! clone_post_unsaved_changes_post_type_can_be_copied( $type ) ) {
 		return;
 	}
 

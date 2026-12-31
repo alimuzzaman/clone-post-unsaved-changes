@@ -111,6 +111,38 @@ test.describe( 'Copy to new draft on the post list', () => {
 		).toHaveCount( 2 );
 	} );
 
+	test( 'the admin bar link copies the viewed post and opens the draft', async ( {
+		page,
+	} ) => {
+		await authenticate( page );
+		const title = `Bar copy ${ Date.now() }`;
+		const sourceId = await createPost( page, title );
+
+		await page.goto( `/?p=${ sourceId }`, {
+			waitUntil: 'domcontentloaded',
+		} );
+		await page
+			.locator( '#wp-admin-bar-clone-post-unsaved-changes-copy > a' )
+			.click();
+
+		await expect( page ).toHaveURL( /post\.php\?post=\d+&action=edit/ );
+		const draftId = Number(
+			new URL( page.url() ).searchParams.get( 'post' )
+		);
+		expect( draftId ).not.toBe( sourceId );
+
+		await page.goto( listPath( title ), { waitUntil: 'domcontentloaded' } );
+		const copyRow = page.locator( `#post-${ draftId }` );
+		await expect( copyRow ).toContainText( `${ title } (Copy)` );
+		await expect( copyRow.locator( '.post-state' ) ).toHaveText( 'Draft' );
+		// Opening the draft directly leaves no stale list notice behind.
+		await expect(
+			page
+				.locator( '.notice-success' )
+				.filter( { hasText: 'Draft created' } )
+		).toHaveCount( 0 );
+	} );
+
 	test( 'a copy link without a valid nonce is rejected', async ( {
 		page,
 	} ) => {
