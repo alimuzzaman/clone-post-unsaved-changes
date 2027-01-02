@@ -1805,6 +1805,65 @@ function clone_contract_run( $state ) {
 		);
 	}
 
+	// pre_clone can block a copy before anything is created; clone_failed reports it.
+	if ( function_exists( 'clone_post_unsaved_changes_run_clone_steps' ) ) {
+		$hook_seen  = array();
+		$hook_block = static function () {
+			return new WP_Error( 'contract_blocked', 'Blocked by contract test.', array( 'status' => 403 ) );
+		};
+		$hook_failed = static function ( $error, $source ) use ( &$hook_seen ) {
+			$hook_seen[] = array( $error->get_error_code(), (int) $source->ID );
+		};
+		add_filter( 'clone_post_unsaved_changes_pre_clone', $hook_block );
+		add_action( 'clone_post_unsaved_changes_clone_failed', $hook_failed, 10, 2 );
+		$hook_count = clone_contract_count_posts();
+		$hook_list  = clone_post_unsaved_changes_copy_saved_post( (int) $state['source_id'] );
+		$hook_body               = clone_contract_success_body( $state );
+		$hook_body['request_id'] = wp_generate_uuid4();
+		$hook_rest               = clone_contract_response_info( clone_contract_dispatch( $hook_body, $state['user_id'], $state['nonce'] ) );
+		remove_filter( 'clone_post_unsaved_changes_pre_clone', $hook_block );
+		$hook_retry = clone_contract_response_info( clone_contract_dispatch( $hook_body, $state['user_id'], $state['nonce'] ) );
+		remove_action( 'clone_post_unsaved_changes_clone_failed', $hook_failed, 10 );
+		if ( ! empty( $hook_retry['data']['id'] ) ) {
+			$result['target_ids'][] = (int) $hook_retry['data']['id'];
+		}
+		clone_contract_assert(
+			$result,
+			'pre_clone blocks list and REST copies without creating posts, and clone_failed fires for each',
+			is_wp_error( $hook_list ) && 'contract_blocked' === $hook_list->get_error_code()
+				&& isset( $hook_rest['status'] ) && 403 === (int) $hook_rest['status']
+				&& array( array( 'contract_blocked', (int) $state['source_id'] ), array( 'contract_blocked', (int) $state['source_id'] ) ) === $hook_seen,
+			array( $hook_seen, $hook_rest )
+		);
+		clone_contract_assert( $result, 'a blocked REST request can be retried with the same request ID once unblocked', ! empty( $hook_retry['data']['id'] ) && clone_contract_count_posts() === $hook_count + 1, $hook_retry );
+
+		// Returning false blocks too, and a failure listener that throws does
+		// not change the error or lock the request record.
+		$hook_throw = static function () {
+			throw new RuntimeException( 'Listener failed.' );
+		};
+		add_filter( 'clone_post_unsaved_changes_pre_clone', '__return_false' );
+		add_action( 'clone_post_unsaved_changes_clone_failed', $hook_throw );
+		$hook_count              = clone_contract_count_posts();
+		$hook_false              = clone_post_unsaved_changes_copy_saved_post( (int) $state['source_id'] );
+		$hook_body['request_id'] = wp_generate_uuid4();
+		$hook_false_rest         = clone_contract_response_info( clone_contract_dispatch( $hook_body, $state['user_id'], $state['nonce'] ) );
+		remove_filter( 'clone_post_unsaved_changes_pre_clone', '__return_false' );
+		remove_action( 'clone_post_unsaved_changes_clone_failed', $hook_throw );
+		$hook_false_retry = clone_contract_response_info( clone_contract_dispatch( $hook_body, $state['user_id'], $state['nonce'] ) );
+		if ( ! empty( $hook_false_retry['data']['id'] ) ) {
+			$result['target_ids'][] = (int) $hook_false_retry['data']['id'];
+		}
+		clone_contract_assert(
+			$result,
+			'pre_clone returning false blocks the copy, and a throwing clone_failed listener leaves the error and the retry intact',
+			is_wp_error( $hook_false ) && 'clone_post_unsaved_changes_copy_blocked' === $hook_false->get_error_code()
+				&& isset( $hook_false_rest['status'] ) && 403 === (int) $hook_false_rest['status']
+				&& ! empty( $hook_false_retry['data']['id'] ) && clone_contract_count_posts() === $hook_count + 1,
+			array( is_wp_error( $hook_false ) ? $hook_false->get_error_code() : $hook_false, $hook_false_rest, $hook_false_retry )
+		);
+	}
+
 	// A title filter that adds a prefix adds it once per copy.
 	if ( function_exists( 'clone_post_unsaved_changes_copy_saved_posts' ) ) {
 		$prefix_filter = static function ( $title ) {
