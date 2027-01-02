@@ -57,7 +57,8 @@ function clone_post_unsaved_changes_build_copy_title( $title ) {
  * Check whether the current user can copy a saved post from a list screen.
  *
  * Uses the same capability and source rules as the block-editor Save As
- * button, so Elementor documents and non-block-editor post types are left out.
+ * button, except that the post type may use the Classic Editor. Elementor
+ * documents are left out.
  *
  * @param WP_Post|null $post Candidate source post.
  * @return true|WP_Error
@@ -89,7 +90,9 @@ function clone_post_unsaved_changes_can_copy_saved_post( $post ) {
 		);
 	}
 
-	return clone_post_unsaved_changes_validate_source( $post, get_post_type_object( $post->post_type ), 'block' );
+	// Saved copies do not need the block editor, so post types edited in the
+	// Classic Editor qualify. Products keep the block-editor rule of Save As.
+	return clone_post_unsaved_changes_validate_source( $post, get_post_type_object( $post->post_type ), 'product' === $post->post_type ? 'block' : 'saved' );
 }
 
 /**
@@ -109,7 +112,7 @@ function clone_post_unsaved_changes_copy_saved_post( $source_id ) {
 		'source_id'  => (int) $source->ID,
 		'request_id' => wp_generate_uuid4(),
 		'copy_title' => clone_post_unsaved_changes_build_copy_title( $source->post_title ),
-		'editor'     => 'block',
+		'editor'     => 'product' === $source->post_type ? 'block' : 'saved',
 		'edited'     => array(),
 	);
 
@@ -267,11 +270,12 @@ function clone_post_unsaved_changes_post_type_can_be_copied( $type ) {
 	if ( 'product' === $type->name && ! clone_post_unsaved_changes_woocommerce_is_available() ) {
 		return false;
 	}
-	if ( ! $type->show_in_rest ) {
-		return false;
+	// Saved copies need neither REST nor the block editor; products keep both rules.
+	if ( 'product' !== $type->name ) {
+		return true;
 	}
 
-	return ! function_exists( 'use_block_editor_for_post_type' ) || use_block_editor_for_post_type( $type->name );
+	return $type->show_in_rest && ( ! function_exists( 'use_block_editor_for_post_type' ) || use_block_editor_for_post_type( $type->name ) );
 }
 
 /**

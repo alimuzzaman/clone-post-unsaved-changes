@@ -612,11 +612,13 @@ function clone_post_unsaved_changes_elementor_payload_depth_is_safe( $value, $de
  *
  * @param WP_Post      $source Source post.
  * @param WP_Post_Type $type   Source type object.
- * @param string       $editor Requested editor adapter.
+ * @param string       $editor Requested editor adapter: 'block', 'elementor', or 'saved' for a copy of the saved post made outside an editor.
  * @return true|WP_Error
  */
 function clone_post_unsaved_changes_validate_source( $source, $type, $editor ) {
-	if ( ! $type || ! $type->show_in_rest ) {
+	// A saved copy is made on the server and does not go through the REST API,
+	// so only editor copies need a REST-enabled post type.
+	if ( ! $type || ( 'saved' !== $editor && ! $type->show_in_rest ) ) {
 		return new WP_Error( 'clone_post_unsaved_changes_unsupported_post_type', __( 'This post type is not supported by Save As.', 'clone-post-unsaved-changes' ), array( 'status' => 400 ) );
 	}
 	/**
@@ -659,6 +661,8 @@ function clone_post_unsaved_changes_validate_source( $source, $type, $editor ) {
 			return new WP_Error( 'clone_post_unsaved_changes_woocommerce_unsupported', __( 'This WooCommerce product cannot be duplicated safely.', 'clone-post-unsaved-changes' ), array( 'status' => 400 ) );
 		}
 	}
+	// 'saved' copies a saved post without an editor snapshot (list, admin bar
+	// and WP-CLI copies), so the post type does not need the block editor.
 	if ( 'block' === $editor ) {
 		if ( ! function_exists( 'use_block_editor_for_post_type' ) && defined( 'ABSPATH' ) && file_exists( ABSPATH . 'wp-admin/includes/post.php' ) ) {
 			require_once ABSPATH . 'wp-admin/includes/post.php';
