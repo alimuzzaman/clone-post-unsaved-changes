@@ -1787,6 +1787,24 @@ function clone_contract_run( $state ) {
 		}
 	}
 
+	// Site Health info section.
+	if ( function_exists( 'clone_post_unsaved_changes_debug_information' ) ) {
+		$health_option = 'clone_post_unsaved_changes_' . md5( 'contract-health-' . wp_generate_uuid4() );
+		$health_before = clone_post_unsaved_changes_count_idempotency_records();
+		add_option( $health_option, array( 'hash' => 'x', 'target_id' => 1, 'expires_at' => time() + HOUR_IN_SECONDS ), '', false );
+		$health = apply_filters( 'debug_information', array() );
+		delete_option( $health_option );
+		$health_fields = isset( $health['clone-post-unsaved-changes']['fields'] ) ? $health['clone-post-unsaved-changes']['fields'] : array();
+		clone_contract_assert(
+			$result,
+			'Site Health section reports the version and the stored record count',
+			isset( $health_fields['version']['value'], $health_fields['request_records']['value'], $health_fields['elementor']['value'] )
+				&& CLONE_POST_UNSAVED_CHANGES_VERSION === $health_fields['version']['value']
+				&& $health_before + 1 === $health_fields['request_records']['value'],
+			$health_fields
+		);
+	}
+
 	// A title filter that adds a prefix adds it once per copy.
 	if ( function_exists( 'clone_post_unsaved_changes_copy_saved_posts' ) ) {
 		$prefix_filter = static function ( $title ) {

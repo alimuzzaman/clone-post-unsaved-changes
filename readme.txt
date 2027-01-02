@@ -4,7 +4,7 @@ Tags: duplicate post, duplicate page, clone, copy, draft
 Requires at least: 6.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.4.0
+Stable tag: 1.4.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -98,6 +98,9 @@ Development happens on GitHub. Bug reports, feature requests, and pull requests 
 
 == Changelog ==
 
+= 1.4.1 =
+* New: a section on Tools > Site Health > Info shows the plugin version, whether the installed Elementor version is supported, WooCommerce and Abilities API availability, whether WP-Cron is disabled, and how many Save As request records are stored. Useful when asking for support.
+
 = 1.4.0 =
 * New: Abilities API support. On WordPress versions with the Abilities API, the `clone-post-unsaved-changes/copy-post` ability lets Abilities API clients, such as AI assistants, copy a saved post into a new draft, with the same permission checks as "Copy to new draft". It is available over REST; an MCP server exposes it only when you opt in there.
 
@@ -172,6 +175,9 @@ Development happens on GitHub. Bug reports, feature requests, and pull requests 
 * Initial release.
 
 == Upgrade Notice ==
+
+= 1.4.1 =
+Adds a plugin section to the Site Health info screen.
 
 = 1.4.0 =
 Adds a copy-post ability for the WordPress Abilities API.

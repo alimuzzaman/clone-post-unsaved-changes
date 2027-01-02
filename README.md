@@ -88,6 +88,7 @@ includes/
   list-actions.php              "Copy to new draft" row, bulk and admin bar actions for saved posts.
   abilities.php                 Abilities API: `clone-post-unsaved-changes/copy-post`.
   cli.php                       WP-CLI command `wp clone-post-unsaved-changes copy`.
+  site-health.php               Site Health info section (versions, feature availability, record count).
   custom-tables.php             Meta Box, ACF custom-table, TEC v6+, and declarative $wpdb table cloning + rollback.
 tests/
   unit/                         Offline JS (`node:test`) and PHP CLI unit suites.
