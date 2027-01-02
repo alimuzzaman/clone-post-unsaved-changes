@@ -1629,6 +1629,29 @@ function clone_contract_run( $state ) {
 		);
 	}
 
+	// The Classic Editor Publish box gets a copy link for eligible posts only.
+	if ( function_exists( 'clone_post_unsaved_changes_submitbox_link' ) ) {
+		ob_start();
+		clone_post_unsaved_changes_submitbox_link( get_post( (int) $state['source_id'] ) );
+		$submitbox_html = (string) ob_get_clean();
+		ob_start();
+		clone_post_unsaved_changes_submitbox_link( null );
+		wp_set_current_user( 0 );
+		clone_post_unsaved_changes_submitbox_link( get_post( (int) $state['source_id'] ) );
+		wp_set_current_user( (int) $state['user_id'] );
+		$submitbox_none = (string) ob_get_clean();
+		clone_contract_assert(
+			$result,
+			'Publish box copy link targets the source with a nonce and opens the draft',
+			false !== strpos( $submitbox_html, 'action=clone_post_unsaved_changes_copy' )
+				&& false !== strpos( $submitbox_html, 'post=' . (int) $state['source_id'] )
+				&& false !== strpos( $submitbox_html, 'open=1' )
+				&& false !== strpos( $submitbox_html, '_wpnonce=' ),
+			$submitbox_html
+		);
+		clone_contract_assert( $result, 'Publish box copy link is hidden without a post or permission', '' === $submitbox_none, $submitbox_none );
+	}
+
 	// A Classic Editor post type that is not REST-enabled, the default for
 	// custom post types, can be copied too.
 	if ( function_exists( 'clone_post_unsaved_changes_copy_saved_post' ) ) {
