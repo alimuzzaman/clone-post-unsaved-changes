@@ -25,6 +25,10 @@ if ( defined( 'WP_CLI' ) && WP_CLI && class_exists( 'WP_CLI' ) ) {
  * <id>...
  * : One or more IDs of posts to copy.
  *
+ * [--title=<title>]
+ * : Title for the new draft. Only with a single ID. Default: the source title
+ * with a "(Copy)" suffix.
+ *
  * [--porcelain]
  * : Print only the new draft IDs, one per line.
  *
@@ -33,6 +37,10 @@ if ( defined( 'WP_CLI' ) && WP_CLI && class_exists( 'WP_CLI' ) ) {
  *     # Copy post 42 as the user "editor".
  *     $ wp clone-post-unsaved-changes copy 42 --user=editor
  *     Success: Copied post 42 to draft 108.
+ *
+ *     # Copy post 42 with a title of your own.
+ *     $ wp clone-post-unsaved-changes copy 42 --user=1 --title="Spring campaign"
+ *     Success: Copied post 42 to draft 110.
  *
  *     # Copy several posts and keep only the new IDs.
  *     $ wp clone-post-unsaved-changes copy 42 43 --user=1 --porcelain
@@ -54,8 +62,17 @@ function clone_post_unsaved_changes_cli_copy( $args, $assoc_args ) {
 		}
 	}
 
+	// A bare --title arrives as true, which would become the title "1".
+	if ( isset( $assoc_args['title'] ) && ( ! is_string( $assoc_args['title'] ) || '' === trim( $assoc_args['title'] ) ) ) {
+		WP_CLI::error( '--title needs a value, for example --title="Spring campaign".' );
+	}
+	$title = isset( $assoc_args['title'] ) ? $assoc_args['title'] : '';
+	if ( '' !== $title && count( array_unique( array_map( 'absint', $args ) ) ) > 1 ) {
+		WP_CLI::error( '--title works with a single ID: several copies would get the same title.' );
+	}
+
 	$porcelain = ! empty( $assoc_args['porcelain'] );
-	$outcome   = clone_post_unsaved_changes_copy_saved_posts( $args );
+	$outcome   = clone_post_unsaved_changes_copy_saved_posts( $args, $title );
 
 	foreach ( $outcome['created'] as $source_id => $target_id ) {
 		if ( $porcelain ) {
@@ -77,16 +94,17 @@ function clone_post_unsaved_changes_cli_copy( $args, $assoc_args ) {
  * Copy several saved posts and report the outcome per source ID.
  *
  * @param array<int, int|string> $source_ids Source post IDs; duplicates are copied once.
+ * @param string                 $title      Optional title for the copies.
  * @return array{created: array<int, int>, errors: array<int, string>} Both keyed by source ID.
  */
-function clone_post_unsaved_changes_copy_saved_posts( $source_ids ) {
+function clone_post_unsaved_changes_copy_saved_posts( $source_ids, $title = '' ) {
 	$outcome = array(
 		'created' => array(),
 		'errors'  => array(),
 	);
 
 	foreach ( array_unique( array_map( 'absint', (array) $source_ids ) ) as $source_id ) {
-		$result = clone_post_unsaved_changes_copy_saved_post( $source_id );
+		$result = clone_post_unsaved_changes_copy_saved_post( $source_id, $title );
 		if ( is_wp_error( $result ) ) {
 			$outcome['errors'][ $source_id ] = $result->get_error_message();
 		} else {

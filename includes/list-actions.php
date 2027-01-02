@@ -99,20 +99,42 @@ function clone_post_unsaved_changes_can_copy_saved_post( $post ) {
 /**
  * Copy a saved post into a new draft owned by the current user.
  *
- * @param int $source_id Source post ID.
+ * @param int    $source_id Source post ID.
+ * @param string $title     Optional title for the copy. Default: the source title with a "(Copy)" suffix.
  * @return int|WP_Error New draft ID.
  */
-function clone_post_unsaved_changes_copy_saved_post( $source_id ) {
+function clone_post_unsaved_changes_copy_saved_post( $source_id, $title = '' ) {
 	$source   = get_post( absint( $source_id ) );
 	$eligible = clone_post_unsaved_changes_can_copy_saved_post( $source );
 	if ( is_wp_error( $eligible ) ) {
 		return $eligible;
 	}
 
+	$default_title = clone_post_unsaved_changes_build_copy_title( $source->post_title );
+	if ( is_string( $title ) && '' !== trim( $title ) ) {
+		// A title the caller chose is used as given.
+		$title = trim( $title );
+	} else {
+		/**
+		 * Filters the default title of a copy made from the post list, admin
+		 * bar, Classic Editor Publish box or WP-CLI.
+		 *
+		 * Titles typed into the Save As dialog or passed by the caller, such as
+		 * `--title` in WP-CLI, are not filtered.
+		 *
+		 * @param string  $title  Default title for the new draft.
+		 * @param WP_Post $source Source post.
+		 */
+		$title = apply_filters( 'clone_post_unsaved_changes_copy_title', $default_title, $source );
+		if ( ! is_string( $title ) || '' === trim( $title ) ) {
+			$title = $default_title;
+		}
+	}
+
 	$valid = array(
 		'source_id'  => (int) $source->ID,
 		'request_id' => wp_generate_uuid4(),
-		'copy_title' => clone_post_unsaved_changes_build_copy_title( $source->post_title ),
+		'copy_title' => $title,
 		'editor'     => 'product' === $source->post_type ? 'block' : 'saved',
 		'edited'     => array(),
 	);
