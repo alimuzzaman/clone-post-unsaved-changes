@@ -3,7 +3,7 @@
  * Plugin Name:       Clone Post with Unsaved Changes to a Draft
  * Plugin URI:        https://wordpress.org/plugins/clone-post-unsaved-changes/
  * Description:       Adds a "Save As" button to the block editor that clones the current post or page into a new draft.
- * Version:           1.4.2
+ * Version:           1.4.3
  * Requires at least: 6.6
  * Requires PHP:      7.4
  * Author:            Alimuzzaman Alim
@@ -20,7 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit; // Exit if accessed directly.
 }
 
-define( 'CLONE_POST_UNSAVED_CHANGES_VERSION', '1.4.2' );
+define( 'CLONE_POST_UNSAVED_CHANGES_VERSION', '1.4.3' );
 
 require_once plugin_dir_path( __FILE__ ) . 'includes/custom-tables.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/rest-controller.php';
@@ -30,6 +30,33 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/abilities.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/site-health.php';
 
 add_action( 'enqueue_block_editor_assets', 'clone_post_unsaved_changes_enqueue_block_editor_assets' );
+add_filter( 'plugin_row_meta', 'clone_post_unsaved_changes_plugin_row_meta', 10, 2 );
+
+/**
+ * Add support links to this plugin's row on the Plugins screen.
+ *
+ * @param string[] $links Existing row meta links.
+ * @param string   $file  Plugin file of the row.
+ * @return string[]
+ */
+function clone_post_unsaved_changes_plugin_row_meta( $links, $file ) {
+	if ( ! is_array( $links ) || plugin_basename( __FILE__ ) !== $file ) {
+		return $links;
+	}
+
+	$links[] = sprintf(
+		'<a href="%1$s" target="_blank" rel="noopener noreferrer">%2$s</a>',
+		esc_url( 'https://wordpress.org/support/plugin/clone-post-unsaved-changes/' ),
+		esc_html__( 'Support', 'clone-post-unsaved-changes' )
+	);
+	$links[] = sprintf(
+		'<a href="%1$s" target="_blank" rel="noopener noreferrer">%2$s</a>',
+		esc_url( 'https://github.com/alimuzzaman/clone-post-unsaved-changes' ),
+		esc_html__( 'GitHub', 'clone-post-unsaved-changes' )
+	);
+
+	return $links;
+}
 add_action( 'elementor/editor/after_enqueue_scripts', 'clone_post_unsaved_changes_enqueue_elementor_assets' );
 
 /**
