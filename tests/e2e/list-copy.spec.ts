@@ -125,11 +125,14 @@ test.describe( 'Copy to new draft on the post list', () => {
 			.selectOption( { label: 'Copy to new drafts' } );
 		await page.locator( '#doaction' ).click();
 
+		const bulkNotice = page.locator( '.notice-success' ).filter( {
+			hasText: '2 drafts created.',
+		} );
+		await expect( bulkNotice ).toBeVisible();
 		await expect(
-			page.locator( '.notice-success' ).filter( {
-				hasText: '2 drafts created.',
-			} )
-		).toBeVisible();
+			bulkNotice.getByRole( 'link', { name: `${ stamp } A (Copy)` } )
+		).toHaveAttribute( 'href', /post\.php\?post=\d+&action=edit/ );
+		await expect( bulkNotice.getByRole( 'link' ) ).toHaveCount( 2 );
 		await expect(
 			page.locator( '#the-list tr' ).filter( { hasText: '(Copy)' } )
 		).toHaveCount( 2 );

@@ -363,9 +363,25 @@ function clone_post_unsaved_changes_handle_bulk_copy( $sendback, $action, $post_
 		return $sendback;
 	}
 
-	$created = array();
-	$errors  = array();
-	foreach ( array_unique( array_map( 'absint', (array) $post_ids ) ) as $post_id ) {
+	$created  = array();
+	$errors   = array();
+	$post_ids = array_values( array_unique( array_map( 'absint', (array) $post_ids ) ) );
+
+	/**
+	 * Filters how many posts one bulk copy may create.
+	 *
+	 * Each copy runs in the same request, so a very large selection can time
+	 * out. Posts over the limit are left alone and reported in the notice.
+	 *
+	 * A value that is not a whole number of 1 or more is ignored and the
+	 * default applies.
+	 *
+	 * @param int $limit Maximum posts copied per bulk action. Default 50.
+	 */
+	$limit   = apply_filters( 'clone_post_unsaved_changes_bulk_copy_limit', 50 );
+	$limit   = is_numeric( $limit ) && (int) $limit >= 1 ? (int) $limit : 50;
+	$skipped = max( 0, count( $post_ids ) - $limit );
+	foreach ( array_slice( $post_ids, 0, $limit ) as $post_id ) {
 		$result = clone_post_unsaved_changes_copy_saved_post( $post_id );
 		if ( is_wp_error( $result ) ) {
 			$errors[] = $result->get_error_message();
@@ -373,7 +389,7 @@ function clone_post_unsaved_changes_handle_bulk_copy( $sendback, $action, $post_
 			$created[] = (int) $result;
 		}
 	}
-	clone_post_unsaved_changes_store_list_notice( $created, $errors );
+	clone_post_unsaved_changes_store_list_notice( $created, $errors, $skipped, $limit );
 
 	return $sendback;
 }
@@ -383,15 +399,19 @@ function clone_post_unsaved_changes_handle_bulk_copy( $sendback, $action, $post_
  *
  * @param int[]    $created New draft IDs.
  * @param string[] $errors  Error messages for posts that were not copied.
+ * @param int      $skipped Posts left out because the bulk limit was reached.
+ * @param int      $limit   Bulk limit that applied.
  * @return void
  */
-function clone_post_unsaved_changes_store_list_notice( $created, $errors ) {
+function clone_post_unsaved_changes_store_list_notice( $created, $errors, $skipped = 0, $limit = 0 ) {
 	set_transient(
 		'clone_post_unsaved_changes_notice_' . get_current_user_id(),
 		array(
 			'created' => array_values( array_map( 'absint', $created ) ),
 			'errors'  => array_values( array_unique( array_map( 'strval', $errors ) ) ),
 			'failed'  => count( $errors ),
+			'skipped' => absint( $skipped ),
+			'limit'   => absint( $limit ),
 		),
 		MINUTE_IN_SECONDS
 	);
@@ -428,10 +448,38 @@ function clone_post_unsaved_changes_render_list_notice() {
 			esc_html__( 'Edit draft', 'clone-post-unsaved-changes' )
 		);
 	} elseif ( count( $created ) > 1 ) {
+		// Link the first few drafts so they can be opened from the notice.
+		$links = array();
+		foreach ( array_slice( $created, 0, 5 ) as $draft ) {
+			$links[] = sprintf(
+				'<a href="%1$s">%2$s</a>',
+				esc_url( (string) get_edit_post_link( $draft->ID, 'raw' ) ),
+				esc_html( _draft_or_post_title( $draft ) )
+			);
+		}
+		$more = count( $created ) - count( $links );
 		printf(
-			'<div class="notice notice-success is-dismissible"><p>%s</p></div>',
+			'<div class="notice notice-success is-dismissible"><p>%1$s %2$s%3$s</p></div>',
 			/* translators: %d: number of drafts created. */
-			esc_html( sprintf( _n( '%d draft created.', '%d drafts created.', count( $created ), 'clone-post-unsaved-changes' ), count( $created ) ) )
+			esc_html( sprintf( _n( '%d draft created.', '%d drafts created.', count( $created ), 'clone-post-unsaved-changes' ), count( $created ) ) ),
+			wp_kses( implode( ', ', $links ), array( 'a' => array( 'href' => array() ) ) ),
+			/* translators: %d: number of further drafts not listed. */
+			$more > 0 ? ' ' . esc_html( sprintf( _n( 'and %d more.', 'and %d more.', $more, 'clone-post-unsaved-changes' ), $more ) ) : ''
+		);
+	}
+
+	$skipped = isset( $notice['skipped'] ) ? absint( $notice['skipped'] ) : 0;
+	if ( $skipped > 0 ) {
+		printf(
+			'<div class="notice notice-warning is-dismissible"><p>%s</p></div>',
+			esc_html(
+				sprintf(
+					/* translators: 1: number of posts not copied, 2: maximum posts per bulk copy. */
+					_n( '%1$d post was not copied: the limit for one bulk action is %2$d. Select it again to copy it.', '%1$d posts were not copied: the limit for one bulk action is %2$d. Select them again to copy them.', $skipped, 'clone-post-unsaved-changes' ),
+					$skipped,
+					isset( $notice['limit'] ) ? absint( $notice['limit'] ) : 0
+				)
+			)
 		);
 	}
 
