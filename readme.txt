@@ -4,7 +4,7 @@ Tags: duplicate post, duplicate page, clone, copy, draft
 Requires at least: 6.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.3.6
+Stable tag: 1.3.7
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -77,7 +77,7 @@ Partly. **Copy to new draft** (post list, admin bar, WP-CLI and a link in the Cl
 
 = Can I copy posts with WP-CLI? =
 
-Yes. Run `wp clone-post-unsaved-changes copy 42 --user=editor` to copy post 42 into a new draft owned by that user. Pass several IDs to copy several posts, `--title="New title"` to name a single copy, and `--porcelain` to print only the new draft IDs. The user needs the same permissions as for the **Copy to new draft** link.
+Yes. Run `wp clone-post-unsaved-changes copy 42 --user=editor` to copy post 42 into a new draft owned by that user. Pass several IDs to copy several posts, `--title="New title"` to name a single copy, `--count=3` to make several copies of each post, and `--porcelain` to print only the new draft IDs. The user needs the same permissions as for the **Copy to new draft** link.
 
 = I hid both buttons — how do I get them back? =
 
@@ -96,6 +96,9 @@ Development happens on GitHub. Bug reports, feature requests, and pull requests 
 3. The Save As action in the post sidebar.
 
 == Changelog ==
+
+= 1.3.7 =
+* New: `wp clone-post-unsaved-changes copy <id> --count=3` makes several copies of each post (up to 20), titled "(Copy)", "(Copy 2)", "(Copy 3)".
 
 = 1.3.6 =
 * New: `wp clone-post-unsaved-changes copy <id> --title="New title"` sets the title of the copy.
@@ -165,6 +168,9 @@ Development happens on GitHub. Bug reports, feature requests, and pull requests 
 * Initial release.
 
 == Upgrade Notice ==
+
+= 1.3.7 =
+Adds a --count option to the WP-CLI command.
 
 = 1.3.6 =
 Adds a --title option to the WP-CLI command and a filter for copy titles.

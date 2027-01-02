@@ -29,6 +29,13 @@ if ( defined( 'WP_CLI' ) && WP_CLI && class_exists( 'WP_CLI' ) ) {
  * : Title for the new draft. Only with a single ID. Default: the source title
  * with a "(Copy)" suffix.
  *
+ * [--count=<number>]
+ * : How many copies to make of each post, from 1 to 20. Extra copies are
+ * titled "(Copy 2)", "(Copy 3)" and so on.
+ * ---
+ * default: 1
+ * ---
+ *
  * [--porcelain]
  * : Print only the new draft IDs, one per line.
  *
@@ -41,6 +48,9 @@ if ( defined( 'WP_CLI' ) && WP_CLI && class_exists( 'WP_CLI' ) ) {
  *     # Copy post 42 with a title of your own.
  *     $ wp clone-post-unsaved-changes copy 42 --user=1 --title="Spring campaign"
  *     Success: Copied post 42 to draft 110.
+ *
+ *     # Make three copies of post 42.
+ *     $ wp clone-post-unsaved-changes copy 42 --user=1 --count=3
  *
  *     # Copy several posts and keep only the new IDs.
  *     $ wp clone-post-unsaved-changes copy 42 43 --user=1 --porcelain
@@ -71,14 +81,26 @@ function clone_post_unsaved_changes_cli_copy( $args, $assoc_args ) {
 		WP_CLI::error( '--title works with a single ID: several copies would get the same title.' );
 	}
 
-	$porcelain = ! empty( $assoc_args['porcelain'] );
-	$outcome   = clone_post_unsaved_changes_copy_saved_posts( $args, $title );
+	// Whole numbers only: "2.9" and "3abc" are mistakes, not 2 and 3.
+	if ( isset( $assoc_args['count'] ) && ( ! is_string( $assoc_args['count'] ) || 1 !== preg_match( '/^[0-9]+$/', $assoc_args['count'] ) ) ) {
+		WP_CLI::error( '--count must be a number from 1 to 20.' );
+	}
+	$count = isset( $assoc_args['count'] ) ? (int) $assoc_args['count'] : 1;
+	if ( $count < 1 || $count > 20 ) {
+		WP_CLI::error( '--count must be a number from 1 to 20.' );
+	}
+	if ( '' !== $title && $count > 1 ) {
+		WP_CLI::error( '--title works with a single copy: several copies would get the same title.' );
+	}
 
-	foreach ( $outcome['created'] as $source_id => $target_id ) {
+	$porcelain = ! empty( $assoc_args['porcelain'] );
+	$outcome   = clone_post_unsaved_changes_copy_saved_posts( $args, $title, $count );
+
+	foreach ( $outcome['drafts'] as $draft ) {
 		if ( $porcelain ) {
-			WP_CLI::line( (string) $target_id );
+			WP_CLI::line( (string) $draft['target_id'] );
 		} else {
-			WP_CLI::success( sprintf( 'Copied post %1$d to draft %2$d.', $source_id, $target_id ) );
+			WP_CLI::success( sprintf( 'Copied post %1$d to draft %2$d.', $draft['source_id'], $draft['target_id'] ) );
 		}
 	}
 	foreach ( $outcome['errors'] as $source_id => $message ) {
@@ -95,20 +117,36 @@ function clone_post_unsaved_changes_cli_copy( $args, $assoc_args ) {
  *
  * @param array<int, int|string> $source_ids Source post IDs; duplicates are copied once.
  * @param string                 $title      Optional title for the copies.
- * @return array{created: array<int, int>, errors: array<int, string>} Both keyed by source ID.
+ * @param int                    $count      Copies to make of each source. Default 1.
+ * @return array{created: array<int, int>, errors: array<int, string>, drafts: array<int, array{source_id: int, target_id: int}>}
+ *         `created` (first copy) and `errors` are keyed by source ID; `drafts` lists every copy in order.
  */
-function clone_post_unsaved_changes_copy_saved_posts( $source_ids, $title = '' ) {
+function clone_post_unsaved_changes_copy_saved_posts( $source_ids, $title = '', $count = 1 ) {
 	$outcome = array(
 		'created' => array(),
 		'errors'  => array(),
+		'drafts'  => array(),
 	);
+	$count   = max( 1, (int) $count );
 
 	foreach ( array_unique( array_map( 'absint', (array) $source_ids ) ) as $source_id ) {
-		$result = clone_post_unsaved_changes_copy_saved_post( $source_id, $title );
-		if ( is_wp_error( $result ) ) {
-			$outcome['errors'][ $source_id ] = $result->get_error_message();
-		} else {
-			$outcome['created'][ $source_id ] = (int) $result;
+		$copy_title = $title;
+		for ( $i = 0; $i < $count; $i++ ) {
+			$result = clone_post_unsaved_changes_copy_saved_post( $source_id, $copy_title );
+			if ( is_wp_error( $result ) ) {
+				$outcome['errors'][ $source_id ] = $result->get_error_message();
+				break;
+			}
+			if ( ! isset( $outcome['created'][ $source_id ] ) ) {
+				$outcome['created'][ $source_id ] = (int) $result;
+			}
+			$outcome['drafts'][] = array(
+				'source_id' => $source_id,
+				'target_id' => (int) $result,
+			);
+			// Number the next copy from this one: "(Copy)" then "(Copy 2)". The
+			// title filter has already shaped the first title and is not run again.
+			$copy_title = clone_post_unsaved_changes_build_copy_title( get_post_field( 'post_title', (int) $result, 'raw' ) );
 		}
 	}
 
