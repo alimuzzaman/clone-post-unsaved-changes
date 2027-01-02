@@ -66,7 +66,7 @@ test.describe( 'Copy to new draft on the post list', () => {
 		await page.goto( listPath( title ), { waitUntil: 'domcontentloaded' } );
 		const row = page.locator( `#post-${ sourceId }` );
 		await row.hover();
-		await row.getByRole( 'link', { name: /to a new draft/ } ).click();
+		await row.getByRole( 'link', { name: /to a new draft$/ } ).click();
 
 		const notice = page.locator( '.notice-success' ).filter( {
 			hasText: `Draft created: ${ title } (Copy).`,
@@ -85,6 +85,30 @@ test.describe( 'Copy to new draft on the post list', () => {
 		// The notice is shown once.
 		await page.reload( { waitUntil: 'domcontentloaded' } );
 		await expect( notice ).toHaveCount( 0 );
+	} );
+
+	test( 'the "Copy and edit" row action opens the new draft', async ( {
+		page,
+	} ) => {
+		await authenticate( page );
+		const title = `Edit copy ${ Date.now() }`;
+		const sourceId = await createPost( page, title );
+
+		await page.goto( listPath( title ), { waitUntil: 'domcontentloaded' } );
+		const row = page.locator( `#post-${ sourceId }` );
+		await row.hover();
+		await row.getByRole( 'link', { name: /and edit it$/ } ).click();
+
+		await expect( page ).toHaveURL( /post\.php\?post=\d+&action=edit/ );
+		const draftId = Number(
+			new URL( page.url() ).searchParams.get( 'post' )
+		);
+		expect( draftId ).not.toBe( sourceId );
+
+		await page.goto( listPath( title ), { waitUntil: 'domcontentloaded' } );
+		await expect( page.locator( `#post-${ draftId }` ) ).toContainText(
+			`${ title } (Copy)`
+		);
 	} );
 
 	test( 'the bulk action copies every selected post', async ( { page } ) => {

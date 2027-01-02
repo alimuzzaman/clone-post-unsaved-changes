@@ -185,7 +185,9 @@ function clone_post_unsaved_changes_submitbox_link( $post = null ) {
 }
 
 /**
- * Add the "Copy to new draft" link to a post row.
+ * Add the "Copy to new draft" and "Copy and edit" links to a post row.
+ *
+ * The first returns to the list with a notice; the second opens the new draft.
  *
  * @param array<string, string> $actions Row action links.
  * @param WP_Post               $post    Row post.
@@ -204,6 +206,14 @@ function clone_post_unsaved_changes_row_actions( $actions, $post ) {
 		/* translators: %s: post title. */
 		esc_attr( sprintf( __( 'Copy &#8220;%s&#8221; to a new draft', 'clone-post-unsaved-changes' ), _draft_or_post_title( $post ) ) ),
 		esc_html__( 'Copy to new draft', 'clone-post-unsaved-changes' )
+	);
+
+	$actions['clone_post_unsaved_changes_copy_edit'] = sprintf(
+		'<a href="%1$s" aria-label="%2$s">%3$s</a>',
+		esc_url( clone_post_unsaved_changes_copy_url( $post->ID, true ) ),
+		/* translators: %s: post title. */
+		esc_attr( sprintf( __( 'Copy &#8220;%s&#8221; to a new draft and edit it', 'clone-post-unsaved-changes' ), _draft_or_post_title( $post ) ) ),
+		esc_html__( 'Copy and edit', 'clone-post-unsaved-changes' )
 	);
 
 	return $actions;

@@ -4,7 +4,7 @@ Tags: duplicate post, duplicate page, clone, copy, draft
 Requires at least: 6.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.3.3
+Stable tag: 1.3.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -69,7 +69,7 @@ Elementor 4.2, 4.3, and 4.4 post/page documents use a separate, version-gated ad
 
 = Can I copy a post without opening the editor? =
 
-Yes. On the Posts, Pages or a custom post type list screen, hover a post and click **Copy to new draft**, or select several posts and choose **Copy to new drafts** from the Bulk actions menu. When viewing a post on the site, **Copy to new draft** is also in the admin bar. This copies the saved post; unsaved changes exist only in an open editor, so use **Save As** there.
+Yes. On the Posts, Pages or a custom post type list screen, hover a post and click **Copy to new draft** (or **Copy and edit** to open the copy straight away), or select several posts and choose **Copy to new drafts** from the Bulk actions menu. When viewing a post on the site, **Copy to new draft** is also in the admin bar. This copies the saved post; unsaved changes exist only in an open editor, so use **Save As** there.
 
 = Does it work with the Classic Editor? =
 
@@ -96,6 +96,9 @@ Development happens on GitHub. Bug reports, feature requests, and pull requests 
 3. The Save As action in the post sidebar.
 
 == Changelog ==
+
+= 1.3.4 =
+* New: "Copy and edit" link under each post on the list screens. It copies the post and opens the new draft in the editor.
 
 = 1.3.3 =
 * New: "Copy to new draft" link in the Publish box of the Classic Editor. It copies the last saved version of the post and opens the new draft.
@@ -154,6 +157,9 @@ Development happens on GitHub. Bug reports, feature requests, and pull requests 
 * Initial release.
 
 == Upgrade Notice ==
+
+= 1.3.4 =
+Adds a Copy and edit link to the post list.
 
 = 1.3.3 =
 Adds a Copy to new draft link to the Classic Editor Publish box.
