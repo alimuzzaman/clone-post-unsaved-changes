@@ -1732,6 +1732,61 @@ function clone_contract_run( $state ) {
 		);
 	}
 
+	// Abilities API: the copy ability follows the same rules as the list copy.
+	if ( function_exists( 'wp_get_ability' ) && function_exists( 'clone_post_unsaved_changes_ability_copy' ) ) {
+		$ability = wp_get_ability( 'clone-post-unsaved-changes/copy-post' );
+		clone_contract_assert( $result, 'copy-post ability is registered', null !== $ability, null );
+		if ( $ability ) {
+			$ability_input  = array( 'post_id' => (int) $state['source_id'], 'title' => 'Contract ability copy' );
+			$ability_output = $ability->execute( $ability_input );
+			if ( is_array( $ability_output ) && ! empty( $ability_output['id'] ) ) {
+				$result['target_ids'][] = (int) $ability_output['id'];
+			}
+			clone_contract_assert(
+				$result,
+				'copy-post ability creates a draft with the requested title',
+				is_array( $ability_output )
+					&& 'draft' === $ability_output['status']
+					&& 'Contract ability copy' === $ability_output['title']
+					&& 'draft' === get_post_status( (int) $ability_output['id'] ),
+				is_wp_error( $ability_output ) ? $ability_output->get_error_message() : $ability_output
+			);
+			$ability_count = clone_contract_count_posts();
+			wp_set_current_user( 0 );
+			$ability_denied = $ability->execute( $ability_input );
+			wp_set_current_user( (int) $state['user_id'] );
+			$ability_invalid = $ability->execute( array( 'post_id' => 'abc' ) );
+			clone_contract_assert(
+				$result,
+				'copy-post ability refuses a logged-out caller and invalid input, creating nothing',
+				is_wp_error( $ability_denied ) && is_wp_error( $ability_invalid ) && clone_contract_count_posts() === $ability_count,
+				array( is_wp_error( $ability_denied ) ? $ability_denied->get_error_code() : $ability_denied, is_wp_error( $ability_invalid ) ? $ability_invalid->get_error_code() : $ability_invalid )
+			);
+
+			// A caller without permission learns nothing about which posts exist,
+			// and no site filter runs for them.
+			$ability_probe_calls = 0;
+			$ability_probe       = static function ( $enabled ) use ( &$ability_probe_calls ) {
+				++$ability_probe_calls;
+				return $enabled;
+			};
+			add_filter( 'clone_post_unsaved_changes_enable_copy_actions', $ability_probe );
+			wp_set_current_user( 0 );
+			$ability_probe_existing = clone_post_unsaved_changes_ability_can_copy( array( 'post_id' => (int) $state['source_id'] ) );
+			$ability_probe_missing  = clone_post_unsaved_changes_ability_can_copy( array( 'post_id' => PHP_INT_MAX ) );
+			$ability_probe_negative = clone_post_unsaved_changes_ability_can_copy( array( 'post_id' => -1 * (int) $state['source_id'] ) );
+			wp_set_current_user( (int) $state['user_id'] );
+			$ability_probe_negative_admin = clone_post_unsaved_changes_ability_can_copy( array( 'post_id' => -1 * (int) $state['source_id'] ) );
+			remove_filter( 'clone_post_unsaved_changes_enable_copy_actions', $ability_probe );
+			clone_contract_assert(
+				$result,
+				'copy-post permission check gives the same answer for existing and missing posts and rejects a negative ID',
+				false === $ability_probe_existing && false === $ability_probe_missing && false === $ability_probe_negative && false === $ability_probe_negative_admin && 0 === $ability_probe_calls,
+				array( $ability_probe_existing, $ability_probe_missing, $ability_probe_negative, $ability_probe_negative_admin, $ability_probe_calls )
+			);
+		}
+	}
+
 	// A title filter that adds a prefix adds it once per copy.
 	if ( function_exists( 'clone_post_unsaved_changes_copy_saved_posts' ) ) {
 		$prefix_filter = static function ( $title ) {
