@@ -53,6 +53,7 @@ jobs:
                   php -l includes/rest-controller.php
                   php -l includes/custom-tables.php
                   php -l includes/list-actions.php
+                  php -l includes/cli.php
                   node -e '
                     const fs = require("node:fs");
                     const assert = require("node:assert/strict");
